@@ -19,6 +19,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
     @Volatile var browserVideoRegion: VideoRegion? = null
     @Volatile var showBrowserPage = false
     @Volatile var alignmentGrid = false
+    @Volatile var eyeTest = 0
     @Volatile var steadyPicture = false
     var browserSource = false
     var bufferWidth=1920; var bufferHeight=1080
@@ -110,6 +111,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
             val left=if(eye==0)0 else width/2; val ew=if(eye==0)width/2 else width-width/2
             val alignment = settings.eye(eye)
             GL.glUniform2f(uniform("uEyeCenter"), 2f * alignment.x, -2f * alignment.y)
+            GL.glUniform1f(uniform("uColorFringe"), if (eye == 0) settings.leftColor else settings.rightColor)
+            GL.glUniform1i(uniform("uEyeMasked"), if (alignmentGrid && eyeTest != 0 && eyeTest != eye + 1) 1 else 0)
             GL.glViewport(left,0,ew,height); GL.glUniform1i(uniform("uEye"),eye); GL.glDrawArrays(GL.GL_TRIANGLE_STRIP,0,4)
         }
         GL.glDisableVertexAttribArray(loc)
@@ -127,7 +130,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
             uniform vec4 uRegion;
             uniform vec2 uHalf,uPose,uEyeCenter,uWebSize; uniform float uAspect,uDistortion,uFovScale;
             uniform vec3 uWebSpace;
-            uniform int uProjection,uPacking,uEye,uFollow,uGrid,uCinema,uSpatialBrowser; varying vec2 vPos;
+            uniform float uColorFringe;
+            uniform int uProjection,uPacking,uEye,uFollow,uGrid,uCinema,uSpatialBrowser,uEyeMasked; varying vec2 vPos;
             const float PI=3.14159265;
             vec3 room(vec2 p) {
                 float wall = exp(-1.8 * dot(p * vec2(1.0, 1.5),p * vec2(1.0,1.5)));
@@ -143,8 +147,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
                 float axis = 1.0 - smoothstep(.0015,.0045,min(center.x,center.y));
                 float ring = 1.0 - smoothstep(.002,.005,abs(length((uv-.5)*vec2(1.333,1.0))-.16));
                 float border = 1.0 - smoothstep(.003,.009,min(edge.x,edge.y));
-                vec3 ink = mix(vec3(.035,.043,.067),vec3(.20,.25,.37),lines);
-                return vec4(mix(ink, vec3(.74,.72,.98),max(max(axis,ring),border)),1.0);
+                float ink = mix(.035,.25,lines);
+                return vec4(vec3(mix(ink, .92,max(max(axis,ring),border))),1.0);
             }
             vec3 browserRoom(vec3 origin, vec3 ray) {
                 vec3 ambient = mix(vec3(.032,.035,.067),vec3(.065,.092,.14),smoothstep(-.3,.55,ray.y));
@@ -158,6 +162,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
                 return ambient;
             }
             void main(){
+                if(uEyeMasked==1){gl_FragColor=vec4(0,0,0,1);return;}
                 vec2 p=vPos-uEyeCenter;
                 p*=1.0+uDistortion*dot(p,p);
                 vec2 uv;
@@ -183,7 +188,11 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
                     if(any(lessThan(uv,vec2(0.0)))||any(greaterThan(uv,vec2(1.0)))){
                         gl_FragColor=vec4(uCinema==1?room(vPos):vec3(0.0),1.0);return;
                     }
-                    if(uGrid==1){gl_FragColor=calibration(uv);return;}
+                    if(uGrid==1){
+                        vec2 fringe=(uv-.5)*dot(p,p)*uColorFringe;
+                        gl_FragColor=vec4(calibration(uv+fringe).r,calibration(uv).g,calibration(uv-fringe).b,1.0);
+                        return;
+                    }
                 } else {
                     vec3 d=normalize(vec3(p.x*uAspect*uFovScale,p.y*uFovScale,-1.0));
                     float t=radians(uPose.y); float a=radians(uPose.x);
@@ -193,10 +202,18 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
                     if(uProjection==1 && abs(lon)>PI*0.5){gl_FragColor=vec4(0,0,0,1);return;}
                     uv=vec2(0.5+lon/(uProjection==1?PI:2.0*PI),0.5+lat/PI);
                 }
-                if(uPacking==1) uv.x=(uv.x+float(uEye))*0.5;
-                if(uPacking==2) uv.y=(uv.y+float(1-uEye))*0.5;
-                uv=uRegion.xy+uv*uRegion.zw;
-                gl_FragColor=texture2D(uTex,(uTransform*vec4(uv,0.0,1.0)).xy);
+                vec2 size=vec2(uPacking==1?.5:1.0,uPacking==2?.5:1.0);
+                vec2 start=vec2(uPacking==1?float(uEye)*.5:0.0,uPacking==2?float(1-uEye)*.5:0.0);
+                vec2 center=uRegion.xy+uRegion.zw*(start+uv*size);
+                vec4 color=texture2D(uTex,(uTransform*vec4(center,0.0,1.0)).xy);
+                if(abs(uColorFringe)>.0001 && uProjection==0){
+                    vec2 fringe=(uv-.5)*dot(p,p)*uColorFringe;
+                    vec2 red=uRegion.xy+uRegion.zw*(start+clamp(uv+fringe,0.0,1.0)*size);
+                    vec2 blue=uRegion.xy+uRegion.zw*(start+clamp(uv-fringe,0.0,1.0)*size);
+                    color.r=texture2D(uTex,(uTransform*vec4(red,0.0,1.0)).xy).r;
+                    color.b=texture2D(uTex,(uTransform*vec4(blue,0.0,1.0)).xy).b;
+                }
+                gl_FragColor=color;
             }
         """
     }

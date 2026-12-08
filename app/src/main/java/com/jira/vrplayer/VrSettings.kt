@@ -30,6 +30,8 @@ internal fun VrSettings.adjust(field: HeadsetField, step: Int): VrSettings {
         HeadsetField.SEPARATION -> copy(profile = p.copy(separation = fine(p.separation, -.09f, .09f)))
         HeadsetField.ZOOM -> copy(profile = p.copy(zoom = (p.zoom + step*.05f).coerceIn(.5f, 1.8f)))
         HeadsetField.WARP -> copy(profile = p.copy(distortion = fine(p.distortion, -.08f, .30f)))
+        HeadsetField.LEFT_COLOR -> copy(profile = p.copy(leftColor = fine(p.leftColor, -.06f, .06f)))
+        HeadsetField.RIGHT_COLOR -> copy(profile = p.copy(rightColor = fine(p.rightColor, -.06f, .06f)))
         HeadsetField.LEFT_X -> copy(profile = p.copy(leftX = fine(p.leftX, -.06f, .06f)))
         HeadsetField.RIGHT_X -> copy(profile = p.copy(rightX = fine(p.rightX, -.06f, .06f)))
         HeadsetField.LEFT_Y -> copy(profile = p.copy(leftY = fine(p.leftY, -.09f, .09f)))
@@ -47,6 +49,8 @@ internal fun VrSettings.readout(field: HeadsetField): String = when (field) {
     HeadsetField.SEPARATION -> "${(profile.separation*100).roundToInt()}%"
     HeadsetField.ZOOM -> "${(profile.zoom*100).roundToInt()}%"
     HeadsetField.WARP -> (profile.distortion*100).roundToInt().toString()
+    HeadsetField.LEFT_COLOR -> "${(profile.leftColor*100).roundToInt()}%"
+    HeadsetField.RIGHT_COLOR -> "${(profile.rightColor*100).roundToInt()}%"
     HeadsetField.LEFT_X -> "${(profile.leftX*100).roundToInt()}%"
     HeadsetField.RIGHT_X -> "${(profile.rightX*100).roundToInt()}%"
     HeadsetField.LEFT_Y -> "${(profile.leftY*100).roundToInt()}%"
@@ -77,6 +81,8 @@ internal class VrSettingsStore(context: Context) {
             rightY = prefs.getFloat("rightY", 0f).coerceIn(-.09f, .09f),
             zoom = prefs.getFloat("zoom", 1f).coerceIn(.5f, 1.8f),
             distortion = prefs.getFloat("distortion", 0f).coerceIn(-.08f, .3f),
+            leftColor = prefs.getFloat("leftColor", 0f).coerceIn(-.06f, .06f),
+            rightColor = prefs.getFloat("rightColor", 0f).coerceIn(-.06f, .06f),
             panoramaFov = prefs.getFloat("panoramaFov", 90f).coerceIn(60f, 110f),
             headLocked = prefs.getBoolean("headLocked", false),
             dwellMs = prefs.getLong("dwellMs", 900L).coerceIn(600L, 1800L),
@@ -94,6 +100,7 @@ internal class VrSettingsStore(context: Context) {
             .putFloat("leftX", profile.leftX).putFloat("rightX", profile.rightX)
             .putFloat("leftY", profile.leftY).putFloat("rightY", profile.rightY)
             .putFloat("zoom", profile.zoom).putFloat("distortion", profile.distortion)
+            .putFloat("leftColor", profile.leftColor).putFloat("rightColor", profile.rightColor)
             .putFloat("panoramaFov", profile.panoramaFov).putBoolean("headLocked", profile.headLocked)
             .putLong("dwellMs", profile.dwellMs).putFloat("tiltDegrees", profile.tiltDegrees)
             .putString("packing", settings.packing.name).putString("projection", settings.projection.name)
@@ -142,6 +149,12 @@ internal class VrSettingsPage(
         }
         slider(calibration, "Lens warp", -8, 30, (p.distortion * 100).roundToInt(), "") {
             changeProfile { copy(distortion = it / 100f) }
+        }
+        slider(calibration, "Left color fringe", -6, 6, (p.leftColor * 100).roundToInt(), "%") {
+            changeProfile { copy(leftColor = it / 100f) }
+        }
+        slider(calibration, "Right color fringe", -6, 6, (p.rightColor * 100).roundToInt(), "%") {
+            changeProfile { copy(rightColor = it / 100f) }
         }
         add(calibration, 22)
 

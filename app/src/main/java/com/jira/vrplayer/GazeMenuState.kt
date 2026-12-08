@@ -43,6 +43,12 @@ internal class GazeMenuState(
         cooldownUntilMs = nowMs + 900L
     }
 
+    fun openForPointer(pose: Pose, nowMs: Long) {
+        reset(nowMs)
+        anchor = pose
+        openedAtMs = nowMs
+    }
+
     fun progress(nowMs: Long): Float =
         if (selectionArmed && candidate != null) ((nowMs - dwellSinceMs) / dwellMs.toFloat()).coerceIn(0f, 1f) else 0f
 

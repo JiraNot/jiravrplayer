@@ -7,14 +7,14 @@ internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PIC
 internal enum class HeadsetEvent {
     MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
     SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
-    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK
+    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK, TEST_EYE
 }
 
 internal enum class HeadsetField(val title: String) {
     SEPARATION("Eye separation"), ZOOM("Screen size"), WARP("Lens warp"),
     LEFT_X("Left horizontal"), RIGHT_X("Right horizontal"), LEFT_Y("Left height"), RIGHT_Y("Right height"),
     PACKING("Source format"), PROJECTION("Projection"), FOV("Panorama field of view"), LOCK("Flat head lock"),
-    DWELL("Gaze hold"), TILT("Menu tilt")
+    DWELL("Gaze hold"), TILT("Menu tilt"), LEFT_COLOR("Left color fringe"), RIGHT_COLOR("Right color fringe")
 }
 
 internal data class HeadsetButton(
@@ -88,11 +88,12 @@ internal object HeadsetPanels {
             HeadsetButton("Grid", HeadsetEvent.GRID, 7f, -16f, 9f, 5f),
             HeadsetButton("Back to view", HeadsetEvent.CLOSE, 22f, -16f, 15f, 5f, primary = true)
         ))
-        HeadsetPage.LENSES -> settings(page, "LENS SETUP", HeadsetField.SEPARATION, HeadsetField.ZOOM, HeadsetField.WARP)
+        HeadsetPage.LENSES -> settings(page, "LENS SETUP", HeadsetField.SEPARATION, HeadsetField.WARP,
+            HeadsetField.LEFT_COLOR, HeadsetField.RIGHT_COLOR)
         HeadsetPage.EYES -> settings(page, "PER-EYE ALIGNMENT",
             HeadsetField.LEFT_X, HeadsetField.RIGHT_X, HeadsetField.LEFT_Y, HeadsetField.RIGHT_Y)
         HeadsetPage.PICTURE -> settings(page, "PICTURE",
-            HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.FOV, HeadsetField.LOCK)
+            HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.ZOOM, HeadsetField.FOV)
         HeadsetPage.CONTROLS -> settings(page, "HEAD CONTROLS", HeadsetField.DWELL, HeadsetField.TILT)
         HeadsetPage.COLLECTION -> collection(emptyList(), false, false)
     }
@@ -121,7 +122,10 @@ internal object HeadsetPanels {
             HeadsetButton("−", HeadsetEvent.ADJUST, 20.5f, row.y, 5.3f, 5.4f, row.key, -1),
             HeadsetButton("+", HeadsetEvent.ADJUST, 26.9f, row.y, 5.3f, 5.4f, row.key, 1, true)
         ) }
-        return HeadsetLayout(page, title, 16f, 0f, 31f, 39f, adjustments + listOf(
+        val eyeTest = if (page == HeadsetPage.LENSES)
+            listOf(HeadsetButton("Test eye", HeadsetEvent.TEST_EYE, 16f, -23f, 17f, 5f)) else emptyList()
+        return HeadsetLayout(page, title, 16f, if (eyeTest.isEmpty()) 0f else -3f, 31f,
+            if (eyeTest.isEmpty()) 39f else 46f, adjustments + eyeTest + listOf(
             HeadsetButton("Settings", HeadsetEvent.SETTINGS, 7f, -16f, 10f, 5f),
             HeadsetButton("Grid", HeadsetEvent.GRID, 17f, -16f, 8f, 5f),
             HeadsetButton("Done", HeadsetEvent.CLOSE, 26f, -16f, 8f, 5f, primary = true)

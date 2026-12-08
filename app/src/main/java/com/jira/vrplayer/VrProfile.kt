@@ -11,6 +11,8 @@ internal data class VrProfile(
     val rightY: Float = 0f,
     val zoom: Float = 1f,
     val distortion: Float = 0f,
+    val leftColor: Float = 0f,
+    val rightColor: Float = 0f,
     val panoramaFov: Float = 90f,
     val headLocked: Boolean = false,
     val dwellMs: Long = 900L,

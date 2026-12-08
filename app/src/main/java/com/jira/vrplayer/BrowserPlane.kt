@@ -8,7 +8,7 @@ internal object BrowserPlane {
     const val WIDTH = 2.9f
     const val HALF_IPD = .032f
     const val VERTICAL_TAN = .64f
-    const val CONTROL_SPAN = 96f
+    const val CONTROL_SPAN = 122f
 
     fun fixedGaze(pose: Pose, eyeAspect: Float, sourceAspect: Float, zoom: Float, warp: Float): Pair<Float, Float>? {
         val unit = minOf(eyeAspect, 1f) / CONTROL_SPAN

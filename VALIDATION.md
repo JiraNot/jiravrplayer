@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.8-alpha
+
+Installed and launched on the S23 Ultra after local build, Kotlin tests, Android lint and 14 JavaScript tests passed. Verified the VR Browser opened with its dock hidden, the alignment grid rendered in both eyes, and an Android mouse-source input dispatched a web click. Physical Bluetooth pairing and through-lens appearance were not verified.
+
 ## 0.1.7-alpha
 
 Built and installed on the S23 Ultra. Opened VR Browser, verified the compact dock and the default Clicks off state, and confirmed the three-second recenter command via a screen tap and logcat. Kotlin covers fixed-screen cursor mapping and off-screen rejection. The physical headset feel still needs wearer feedback.

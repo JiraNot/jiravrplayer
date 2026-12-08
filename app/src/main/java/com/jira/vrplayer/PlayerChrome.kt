@@ -83,7 +83,6 @@ internal class PlayerChrome(
     onHome: () -> Unit,
     onNavigate: (String) -> Unit,
     onVr: () -> Unit,
-    private val onVoice: () -> Unit,
     onExternal: () -> Unit,
     onWideView: () -> Boolean,
     onBilibiliSite: () -> Unit
@@ -133,8 +132,6 @@ internal class PlayerChrome(
         browserBar.addView(barButton("‹", "Back", onBack), LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         browserBar.addView(barButton("⌂", "Browser home", onHome), LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         browserBar.addView(address, LinearLayout.LayoutParams(0, context.dp(38), 1f))
-        val voice = barButton("Mic", "Voice search", onVoice).apply { textSize = 11f }
-        browserBar.addView(voice, LinearLayout.LayoutParams(context.dp(44), context.dp(48)))
         browserBar.addView(barVr, LinearLayout.LayoutParams(context.dp(70), context.dp(48)))
         val more = barButton("⋮", "Browser menu") {}
         more.setOnClickListener {
@@ -290,7 +287,6 @@ internal class PlayerChrome(
         entry.addView(buttons, spacing(top = 12))
         entry.addView(context.action("Browse in VR", AppColors.raised, AppColors.accent, onHeadset),
             spacing(top = 10, height = 48))
-        entry.addView(context.action("Voice search", onClick = onVoice), spacing(top = 8, height = 48))
         return scroll
     }
 

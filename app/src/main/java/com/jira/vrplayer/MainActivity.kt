@@ -79,6 +79,7 @@ class MainActivity : Activity() {
     private var recenterPending = false
     private var returnFromSettings: HeadsetPage? = null
     private var gridVisible = false
+    private var mousePrimary = false
     private var headsetQuery = ""
     private var headsetKeyset = 0
     private var headsetSearchOnYouTube = false
@@ -135,7 +136,7 @@ class MainActivity : Activity() {
         settings = settingsStore.load()
         wideWebView = getPreferences(MODE_PRIVATE).getBoolean("wideWebView", true)
         chrome = PlayerChrome(this, ::showPage, ::browserBack, ::showBrowserHome, ::navigate,
-            ::onVrButton, { startVoiceSearch(false) }, ::openExternal, ::toggleWideWebView, ::toggleBilibiliSite)
+            ::onVrButton, ::openExternal, ::toggleWideWebView, ::toggleBilibiliSite)
         setContentView(root)
         browserRoot=FrameLayout(this);web=WebView(this);browserRoot.addView(web,fill())
         configureWeb()
@@ -425,8 +426,10 @@ class MainActivity : Activity() {
         enterVr()
     }
     private fun setDetectedVideo(found: Boolean) {
+        if (detectedVideo == found) return
         detectedVideo = found
         chrome.setVideoFound(found)
+        if (headsetPage == HeadsetPage.BROWSER) showHeadsetPanel(HeadsetPage.BROWSER)
     }
 
     private fun onVrButton() {
@@ -518,7 +521,46 @@ class MainActivity : Activity() {
         }
         vrEvent("entered ${source.name}")
     }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        if (handleMouse(event)) true else super.dispatchGenericMotionEvent(event)
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (vr && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            val hud = overlay ?: return super.dispatchTouchEvent(event)
+            hud.moveMouse(event.x, event.y)
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                mousePrimary = event.buttonState == 0 || event.buttonState and MotionEvent.BUTTON_PRIMARY != 0
+            }
+            if (event.actionMasked == MotionEvent.ACTION_UP && mousePrimary) {
+                mousePrimary = false
+                hud.clickMouse()
+            }
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL) mousePrimary = false
+            return true
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    private fun handleMouse(event: MotionEvent): Boolean {
+        if (!vr || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
+        val hud = overlay ?: return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> hud.moveMouse(event.x, event.y)
+            MotionEvent.ACTION_SCROLL -> {
+                hud.moveMouse(event.x, event.y)
+                if (headsetPage == HeadsetPage.BROWSER) {
+                    val amount = (-event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 240).toInt().coerceIn(-720, 720)
+                    web.evaluateJavascript("window.scrollBy(0,$amount)", null)
+                }
+            }
+            MotionEvent.ACTION_BUTTON_RELEASE -> if (event.actionButton == MotionEvent.BUTTON_SECONDARY) hud.toggleControls()
+            else -> return false
+        }
+        return true
+    }
     private fun showHeadsetPanel(next: HeadsetPage?) {
+        val previous = headsetPage
         headsetPage = next
         val browser = next == HeadsetPage.BROWSER
         if (browser && customView != null) hideCustom()
@@ -529,7 +571,17 @@ class MainActivity : Activity() {
         overlay?.gazeEnabled = browser && browserClicksArmed
         if (browsing) overlay?.videoRegionUnavailable = false
         val layout = next?.let { HeadsetPanels.layout(it, headsetKeyset) }?.let { panel ->
-            if (!browser) panel else panel.copy(buttons = panel.buttons.map {
+            val host = Uri.parse(web.url.orEmpty()).host.orEmpty()
+            val hasLists = host == "youtube.com" || host.endsWith(".youtube.com") ||
+                host == "bilibili.tv" || host.endsWith(".bilibili.tv") ||
+                host == "bilibili.com" || host.endsWith(".bilibili.com")
+            if (!browser) panel else panel.copy(buttons = panel.buttons.filter {
+                when (it.event) {
+                    HeadsetEvent.LIST -> hasLists
+                    HeadsetEvent.MOVIE -> detectedVideo || customView != null
+                    else -> true
+                }
+            }.map {
                 if (it.event == HeadsetEvent.WEB_CLICK) it.copy(
                     text = if (browserClicksArmed) "Clicks on" else "Clicks off", primary = browserClicksArmed
                 ) else it
@@ -542,6 +594,7 @@ class MainActivity : Activity() {
         }) +
             " · " + HeadsetPanels.keysetLabel(headsetKeyset)
         overlay?.present(layout, headsetQuery, searchHint)
+        if (browser && previous != next) overlay?.showMessage("Tilt up, down or sideways · Mouse right-click")
     }
 
     private fun openLiveSettings() {
@@ -605,6 +658,13 @@ class MainActivity : Activity() {
             HeadsetEvent.GRID -> {
                 if (source != Source.GRID) gridVisible = !gridVisible
                 renderer?.alignmentGrid = gridVisible
+                renderer?.eyeTest = 0
+            }
+            HeadsetEvent.TEST_EYE -> renderer?.let { target ->
+                gridVisible = true
+                target.alignmentGrid = true
+                target.eyeTest = (target.eyeTest + 1) % 3
+                overlay?.showMessage(listOf("Both eyes", "Left eye", "Right eye")[target.eyeTest])
             }
             HeadsetEvent.KEYSET -> {
                 headsetKeyset = HeadsetPanels.nextKeyset(headsetKeyset)
