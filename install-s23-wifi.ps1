@@ -135,9 +135,11 @@ try {
 
     if ([string]::IsNullOrWhiteSpace($Apk)) {
         $apkCandidates = @(
-            (Join-Path $PSScriptRoot 'JiraVRPlayer-v0.1.2-alpha-debug.apk'),
+            (Join-Path $PSScriptRoot 'JiraVRPlayer-v0.1.3-alpha-debug.apk'),
             (Join-Path $PSScriptRoot 'app-debug.apk'),
             (Join-Path $PSScriptRoot 'app\build\outputs\apk\debug\app-debug.apk'),
+            (Join-Path (Get-Location).Path 'JiraVRPlayer-v0.1.3-alpha-debug.apk'),
+            (Join-Path $PSScriptRoot 'JiraVRPlayer-v0.1.2-alpha-debug.apk'),
             (Join-Path (Get-Location).Path 'JiraVRPlayer-v0.1.2-alpha-debug.apk'),
             (Join-Path $PSScriptRoot 'JiraVRPlayer-v0.1.1-alpha-debug.apk'),
             (Join-Path (Get-Location).Path 'JiraVRPlayer-v0.1.1-alpha-debug.apk')
@@ -145,7 +147,7 @@ try {
         $Apk = $apkCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
     }
     if ([string]::IsNullOrWhiteSpace($Apk) -or -not (Test-Path -LiteralPath $Apk -PathType Leaf)) {
-        throw 'APK not found. Put JiraVRPlayer-v0.1.2-alpha-debug.apk beside this script, build the project, or supply -Apk "C:\path\player.apk".'
+        throw 'APK not found. Put JiraVRPlayer-v0.1.3-alpha-debug.apk beside this script, build the project, or supply -Apk "C:\path\player.apk".'
     }
     $apkFile = Get-Item -LiteralPath $Apk
     if ($apkFile.Extension -ine '.apk') { throw 'The -Apk path must point to an .apk file.' }

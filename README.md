@@ -1,10 +1,10 @@
-# Jira VR Player — 0.1.2-alpha
+# Jira VR Player — 0.1.3-alpha
 
 Native Android app for watching web-browser video, local videos and photos in a Cardboard-style headset. The primary path is **HTTPS browser → video → side-by-side display → head-controlled player menu**. Mono shows a normal 2D video to both eyes; it does not create stereoscopic depth.
 
 Repository: [JiraNot/jiravrplayer](https://github.com/JiraNot/jiravrplayer)
 
-See [VALIDATION.md](VALIDATION.md) for the Windows build, regression tests, and Galaxy S23 Ultra results. The headset check covered head-menu opening and gaze Play/Pause. Lens calibration and the other headset controls still need verification.
+See [VALIDATION.md](VALIDATION.md) for the Windows build, regression tests and Galaxy S23 Ultra results.
 
 ## Build requirements
 
@@ -82,7 +82,7 @@ Use the **connection** address shown on the Wireless debugging main page:
 To choose an APK explicitly:
 
 ```powershell
-.\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\JiraVRPlayer-v0.1.2-alpha-debug.apk"
+.\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\JiraVRPlayer-v0.1.3-alpha-debug.apk"
 ```
 
 Replace the placeholders with the phone's current address and connection port. `-DeviceSerial` is required. Without `-Apk`, the helper checks local APK filenames beside the script and the normal build output. It connects to that device, checks authorization, installs with `adb install -r` and attempts to launch the activity. Read its result and `install-s23-wifi.log`. It does not automatically uninstall an app with a different signing key.
@@ -93,20 +93,20 @@ The Wi-Fi helper installed and launched the debug APK on a Galaxy S23 Ultra from
 
 ### Browser video
 
-1. Enter an HTTPS address in **Browser** and start the video with a normal tap.
-2. Use the video's fullscreen control if the page clips, transforms or covers the video.
-3. Choose packing and projection in **Modes**, then tap **VR SBS**.
+1. In **Browser**, enter a search term or HTTPS address. **Open Google** brings up the Google homepage inside the app. **Browse in VR** opens it directly on the spatial browser screen.
+2. Open a result. When the app detects an accessible player, **Watch in VR** attempts to start or continue playback and opens VR Theater. If the website requires its own Play tap, use the page's controls or click Play with gaze in VR Browser.
+3. In the headset browser, use **Back**, **Scroll up**, **Scroll down**, **Search** and **YouTube** from the dock. Search includes a gaze keyboard for English, numbers and Thai. The YouTube shortcut opens YouTube's mobile website in the spatial browser.
 
-The browser runs in a private `VirtualDisplay` and `Presentation` backed by an OpenGL external texture. Flat Mono displays the browser frame. Stereo and panorama modes sample a supported top-level HTML5 video region before applying eye packing. With native video fullscreen, the app accounts for letterboxing using the video's intrinsic dimensions. If it cannot find a supported region, it displays a message so you can try video fullscreen or switch to Mono.
+The browser runs in a private `VirtualDisplay` and `Presentation` backed by an OpenGL external texture. VR Browser projects the page onto a finite screen in a 3D scene using a separate position for each eye. The head's center ray maps back to the web viewport for gaze clicks. VR Theater centers a supported top-level HTML5 video in Flat Mono. Stereo and panorama require a valid video region. Native fullscreen accounts for letterboxing with the video's intrinsic dimensions. The browser and theater use the same WebView session.
 
 Android Back exits VR and returns to the same browser session. Backgrounding pauses accessible HTML5 media and local playback. Tap Play after returning.
 
-Head-menu media commands target accessible top-level HTML5 video. Play requests wait for the browser's playback promise instead of reporting success immediately. If the website blocks playback pending a user gesture, the app asks you to exit VR and tap the video. Browser autoplay restrictions, HTTPS navigation and normal TLS validation remain in effect; there is no JavaScript-to-native bridge.
+Head-menu media commands target accessible HTML5 video, including players in same-origin frames. Play requests wait for the browser's playback promise. If the website requires a user gesture, exit VR and tap the site's Play button. Cross-origin frames and DRM can impose limits on playback or controls. The app retains the browser's origin, HTTPS and certificate checks.
 
 ### Local media and direct streams
 
-- **Video** and **Photo** open Android's file picker.
-- **Stream URL** accepts direct HTTPS media URLs, including supported MP4, HLS and DASH sources. Playback depends on the server, codec and device.
+- In **Media**, open a video, image or panorama using Android's file picker.
+- **Open a direct stream URL** accepts HTTPS media URLs, including supported MP4, HLS and DASH sources. Playback depends on the server, codec and device.
 - **VR180** and **VR360** expect equirectangular content. Fisheye projection is not implemented.
 
 ### Full and Half stereo packing
@@ -125,21 +125,29 @@ Full and Half modes use the same eye cropping but different displayed aspect rat
 
 ## Head and gaze controls
 
-Look straight ahead when entering VR; tap the screen or choose **Recenter** to set a new viewing direction.
+Look straight ahead when entering VR. Tap the screen or choose **Recenter** to set a new viewing direction.
 
 - In Flat mode, tilt up or down beyond about 20° for 350 ms to open the player menu. In VR180 and VR360, hold the tilt, return near center, then repeat the tilt in the same direction to open it.
-- Move toward the desired button and hold for 900 ms. The button initially beneath the reticle cannot activate until you move away from it.
+- Begin near the direction set by Recenter. The menu stays anchored there across repeated openings. Opening with an upward or downward tilt selects the corresponding side of the screen.
+- Move toward the desired button and hold. The default hold is 900 ms. Move away from the button initially beneath the reticle before selecting it.
 - Return to the neutral viewing direction, within about ±8°, to cancel the menu. Menu rows are placed away from this band to avoid accidental zoom when returning to the film.
-- Controls include play/pause, seek ±10 seconds, recenter, packing selection, exit VR and zoom.
-- **Gaze click** is optional and off by default. Hold over a supported web control for 1.5 seconds and move away to rearm. It requires a flat mono page with **Eye shift = 0** and is unavailable for a fullscreen custom view. Leave VR for typing or complex page controls. Use Android Back to exit when head tracking is unavailable.
+- The theater dock groups **−10 sec**, **Play / Pause** and **+10 sec** above the utility controls. **Browse** returns to VR Browser and **Settings** opens the live side panel.
+- In VR Browser, first move your aim on the page, then hold over a link or control for 1.5 seconds. Website gaze clicks are active there and do not fire through the dock. Use Android Back if head tracking is unavailable.
 
-`Modes` includes experimental zoom, head-lock, eye-shift and lens-warp adjustments. These are not calibrated IPD measurements or Cardboard viewer profiles.
+### Manual calibration without a QR code
+
+1. Open **VR settings → Start live headset setup**, or use **Settings** from the headset theater or browser dock.
+2. On the side panel, use the gaze **− / +** buttons. **Lenses** holds eye separation, image size and lens warp. **Per-eye alignment** holds independent horizontal and vertical positions.
+3. **Grid** switches to an alignment pattern while you adjust. Look straight and use the center marks and horizon to make small changes. The renderer updates on each selection.
+4. **Picture** holds the source packing, Flat / VR180 / VR360 projection, panorama field of view and flat head lock. **Head controls** holds the menu tilt and gaze hold time. Changes persist on the phone. **Restore VR defaults** remains available in phone settings.
 
 ## Code map
 
 | File | Purpose |
 | --- | --- |
 | `MainActivity.kt` | Browser/media selection, Media3, virtual display and media commands |
+| `PlayerChrome.kt` | Browser, Media and settings navigation outside the headset |
+| `VrSettings.kt` | Lens setup, settings storage and calibration grid |
 | `VrRenderer.kt` | OpenGL ES 2.0 texture rendering, stereo crop and projection |
 | `VrGeometry.kt` | Pose model and independent stereo crop/aspect definitions |
 | `HeadTracker.kt` | Rotation-vector sensing and recentered yaw/pitch |
@@ -153,15 +161,14 @@ Kotlin sources are under `app/src/main/java/com/jira/vrplayer/`. Kotlin regressi
 
 ## Device checks still required
 
-1. Check sensor directions, drift, seek and exit via gaze. Return to neutral to confirm cancellation through the headset.
-2. Check panorama seams and lens comfort through the viewer. Evaluate audio listening, long playback, thermals and dropped frames.
-3. Exercise supported Web gaze targets and browser gesture rejection on more sites.
+1. Check panorama seams and comfort after manual lens calibration. Evaluate extended playback, thermals and dropped frames.
+2. Exercise additional website players, embedded media and browser gesture rejection.
 
 ## Alpha limitations
 
 - VirtualDisplay + WebView reparenting is experimental. Sites may stop video, render black frames or reject a presentation. Protected video, iframe controls and WebXR are outside the verified cases.
 - Browser texture output is 1920 × 1080. Stereo and panorama cropping require a visible, untransformed top-level video or native video fullscreen. CSS overlays and native site controls may still cover video pixels.
-- Google Cardboard SDK, QR lens profiles and roll compensation are absent. The renderer uses yaw/pitch, not positional tracking. The Canvas HUD is not lens-calibrated. Manual eye shift disables browser gaze because its hit mapping otherwise differs between eyes.
+- Manual calibration aligns the renderer and reticle with the per-eye settings. Cardboard SDK, QR viewer profiles, roll compensation and calibrated distortion of the full HUD remain outside this build. Web clicks require centered offsets.
 - Browser gaze has approximate mapping and a limited vertical activation range. It is not a complete headset browser interface.
 - No persistent headset profiles, playlist, subtitle interface, fisheye, NAS/DLNA, full Thai localization or store release signing is implemented yet.
 

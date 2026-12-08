@@ -1,50 +1,29 @@
-# Validation — Jira VR Player 0.1.2-alpha
+# Validation — Jira VR Player 0.1.3-alpha
 
-Recorded on 2026-12-08. The starting revision was `f678494`, with a clean checkout matching `origin/main`.
+Recorded on 2026-12-09. The checkout started clean at `8e0f7ff`. The Android application ID is `com.jira.vrplayer` and the version code is 4.
 
-## Build and regression checks
+## Build
 
-| Check | Observed result |
+| Check | Result |
 | --- | --- |
-| Starting revision | Windows debug build and lint passed. Kotlin 9/9 and browser JavaScript 6/6 passed. Lint reported 0 errors and 12 warnings. |
-| `:app:assembleDebug` | Passed on Windows |
-| `:app:testDebugUnitTest` | 12 passed, including neutral cancellation, changing dwell targets, HUD hit bounds and the panorama tilt sequence |
-| `node --test tools/test-browser-controls.mjs` | 9 passed, including rejected browser play, seek limits, inline video bounds and native fullscreen letterboxing |
-| `:app:lintDebug` | 0 errors, 11 warnings |
-| `apksigner verify --verbose` | Signature Scheme v2 verified |
-| `aapt dump badging` | `com.jira.vrplayer`, version `0.1.2-alpha` / `3`, minimum SDK 26, target SDK 34 |
+| Windows debug build | Passed using JDK 21, Gradle 8.9, Android SDK 35 and Build Tools 35.0.0 |
+| Kotlin tests | 19 passed. Coverage includes stereo packing, the 3D browser gaze intersection, per-eye alignment, live adjustment dwell, neutral cancellation and fixed menu anchoring. |
+| JavaScript tests | 13 passed. Coverage includes paused video detection, watch without pausing an active video, video-region detection, seek limits, site play restrictions and media commands in same-origin frames. |
+| Android lint | 0 errors, 11 warnings |
+| APK signing | Verified with APK Signature Scheme v2 |
+| Windows Wi-Fi install | Installed and launched version 0.1.3-alpha on the selected phone |
 
-Windows toolchain used Microsoft OpenJDK 21, Gradle 8.9, Android Gradle Plugin 8.7.3, Kotlin 2.0.21, Android SDK 35, Build Tools 35.0.0, Media3 1.8.0 and Node 24. CI runs with its own JDK, Node version and signing key.
+The tested Windows APK SHA-256 is `444880f0487399980ab74ca631e6ddf48c351464d6f1723a43ba97239d0b2cb2`. A GitHub build uses its own debug signature.
 
-The Windows debug APK is 4,891,329 bytes. Its SHA-256 is `bf6310f8d477fdd594764abb9d06923f556a1c28d674adb7f71a76c78113b2a5`. An independently built GitHub artifact can have a different checksum and debug signature.
+## Galaxy S23 Ultra and Cardboard
 
-## Galaxy S23 Ultra
+The device reported model SM-S918B, Android 17, and Google Android System WebView 158.0.8127.92.
 
-The device reported model SM-S918B, Android 17 and Google Android System WebView 158.0.8127.92. The Windows Wi-Fi installer selected the 0.1.2 APK when old and new filenames were present, installed it, and confirmed Jira VR Player was the foreground activity.
+1. Opened **Open Google** from the redesigned app. Typed `site:video.blender.org Big Buck Bunny` in Google and opened the [Blender Video result](https://video.blender.org/w/bf1f3fb5-b119-4f9f-9930-8e20e892b898) inside the same WebView.
+2. Tapped the site's Play button and then **Enter VR** while the film was playing. The player image filled each eye in Flat Mono. Captured the Google homepage, search result, film page and actual headset rendering as separate device screenshots.
+3. With the owner wearing the headset, gaze dwell triggered both directions of seek on the movie page. Comparing consecutive WebView samples after allowing for elapsed time yielded about +9.75 s, +9.83 s, −10.09 s, and −10.22 s. Logcat also recorded neutral cancellation without firing a control.
+4. The owner reported each reopening required a larger turn. The revision anchored the menu to the recentered bearing. Repeated physical openings stayed at yaw 0 and pitch +30° or −30° according to the tilt direction. Returning to neutral cancelled the menu and the owner used gaze Exit VR to return to the same Blender Video page. The later theater dock groups the seek and play actions above the browser, settings, recenter and exit controls.
+5. Opened the manual calibration grid on the phone. A temporary 3% separation adjustment moved the two center targets in opposite directions, and returning the slider to 0 restored the center. In the final build, the owner opened the live headset panel and used gaze to adjust separation, size, warp, dwell and menu tilt while remaining in VR. The renderer applies each adjustment immediately.
+6. Opened Google on the spatial VR Browser screen. The page appeared inside the finite 3D frame in each eye with a separate control dock. With the headset on, the owner opened YouTube, used the headset keyboard and submitted a search, scrolled in both directions, and navigated by gaze. The mobile YouTube watch page reported active playback, ready state 4 and decoded frames.
 
-The starting APK rendered the public Big Buck Bunny HTML5 sample into both eyes in Mono and returned to the browser from VR. The new build was exercised with synthetic looping H.264/AAC clips injected into a controlled page in the app's debuggable WebView. A green page background and labels inside each video made page pixels, eye order, orientation and eye aspect visible in device screenshots. Frame and decoded audio byte counts measured media progress across transitions.
-
-| Device check | Observed result |
-| --- | --- |
-| Inline browser stereo | Full SBS, Half SBS, Full Top-Bottom and Half Top-Bottom rendered the correct eye upright, with eye aspect about 16:9 and the test page background excluded. |
-| Browser native fullscreen | The Full SBS clip kept its eye order and aspect. The app returned to the same fullscreen video after exiting VR. |
-| Repeated VR entry and exit | Frames and decoded audio bytes advanced through the controlled cases, and browser playback remained active after exiting VR. |
-| Home and return | Backgrounding from VR returned the browser to its ordinary view with the video paused. Tapping Play resumed playback, and VR could be opened again. |
-| Screen sleep and wake | The video paused at its current position. After the handset owner unlocked the phone, the video resumed when asked to play, and VR rendered it again. |
-| Physical headset | The handset owner confirmed the head gesture opened the menu and gaze dwell controlled Play/Pause. WebView telemetry independently recorded a playing → paused → playing sequence. The owner reported normal behavior when asked to check Recenter seated and lying down. Neutral menu cancellation was checked by unit tests. |
-| Android file picker | The Full SBS MP4 played. Touch seek and pause/play worked in the ordinary player. VR rendered the expected left and right labels. |
-| Photos | A normal image opened. Labeled equirectangular test images rendered the expected front view in VR180 and VR360 after recentering. |
-| Direct HTTPS | The public Big Buck Bunny MP4 played in Media3 and in WebView. Flat Mono VR duplicated the WebView image into both eyes. |
-| Malformed video file | The player showed a container error and remained responsive. The next HTTPS MP4 played without relaunching the app. |
-
-The app-filtered logcat recorded the expected Media3 parser error for the malformed test file and no fatal exception during the device session. Audio observations measure decoding. Listening comfort, behavior on other Android versions and further headset controls remain separate checks. No device address, pairing code, or signing key is committed.
-
-## Remaining lint warnings
-
-The build keeps lint enabled and adds no baseline or suppression. Reusing the HUD bounds removed the draw allocation warning. The remaining warnings cover target SDK 34, four newer Media3 versions, a landscape restriction, WebView JavaScript, backup rules, a launcher icon, a programmatic view constructor and a hard-coded UI string. HTTPS navigation, normal certificate validation and disabled WebView file/content access are retained.
-
-## Cardboard evaluation
-
-The [Cardboard NDK sample](https://developers.google.com/cardboard/develop/c/quickstart) demonstrates QR viewer profiles, head pose and per-eye distortion. A future integration can keep WebView and Media3 as texture producers, render both video and HUD into per-eye targets, then apply the viewer's distortion to the combined image. Test that renderer separately and compare it against the current renderer with a physical viewer and known QR profile.
-
-The current build lacks Cardboard QR calibration and roll compensation. The Canvas HUD follows the manual optical center shift, with matching visible button and dwell bounds. Calibrated distortion and comfort through physical lenses still need headset testing.
+The Blender page test used the site's HTML5 player. Cross-origin frame playback depends on the browser and website, and the page's origin restrictions prevent arbitrary Seek and Play/Pause access from a different origin. DRM, full-HUD lens distortion, and roll compensation were outside this check. Audio was observed through decoding counters. Lens comfort and alignment values depend on the physical headset and wearer.

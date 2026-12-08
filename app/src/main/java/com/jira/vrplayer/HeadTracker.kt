@@ -17,6 +17,7 @@ class HeadTracker(context: Context, private val rotation: () -> Int) : SensorEve
     private val latest = FloatArray(9)
     private var hasSample = false
     private var lastSampleNs = 0L
+    private var lastRotation = -1
     @Volatile var pose = Pose(); private set
     val available get() = sensor != null
     fun start() { sensor?.let { manager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) } }
@@ -29,7 +30,13 @@ class HeadTracker(context: Context, private val rotation: () -> Int) : SensorEve
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
     override fun onSensorChanged(event: SensorEvent) {
         SensorManager.getRotationMatrixFromVector(raw, event.values)
-        val axes = when (rotation()) {
+        val displayRotation = rotation()
+        if (displayRotation != lastRotation) {
+            lastRotation = displayRotation
+            reference = null
+            lastSampleNs = 0L
+        }
+        val axes = when (displayRotation) {
             Surface.ROTATION_90 -> SensorManager.AXIS_Y to SensorManager.AXIS_MINUS_X
             Surface.ROTATION_180 -> SensorManager.AXIS_MINUS_X to SensorManager.AXIS_MINUS_Y
             Surface.ROTATION_270 -> SensorManager.AXIS_MINUS_Y to SensorManager.AXIS_X

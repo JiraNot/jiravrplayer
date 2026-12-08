@@ -1,31 +1,39 @@
 package com.jira.vrplayer
 
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.sign
 
 /** Head-menu state is independent of Android so deliberate activation can be tested. */
-class GazeMenuState(private val panorama: Boolean = false) {
+internal class GazeMenuState(
+    private val panorama: Boolean = false,
+    var dwellMs: Long = 900L,
+    var tiltDegrees: Float = 20f,
+    val controls: List<GazeControl> = GazeControls.playback
+) {
     var anchor: Pose? = null
         private set
-    var candidate = -1
+    var candidate: GazeAction? = null
         private set
     var selectionArmed = false
         private set
     var cooldownUntilMs = 0L
+        private set
+    var dismissedAtNeutral = false
         private set
 
     private var readyToOpen = false
     private var tiltSinceMs: Long? = null
     private var dwellSinceMs = 0L
     private var openedAtMs = 0L
-    private var entryCandidate = -1
+    private var entryCandidate: GazeAction? = null
     private var noHitSinceMs: Long? = null
     private var firstTiltDirection = 0f
     private var secondTiltDeadlineMs = 0L
 
     fun reset(nowMs: Long) {
         anchor = null
-        candidate = -1
+        candidate = null
         selectionArmed = false
         readyToOpen = false
         tiltSinceMs = null
@@ -36,15 +44,18 @@ class GazeMenuState(private val panorama: Boolean = false) {
     }
 
     fun progress(nowMs: Long): Float =
-        if (selectionArmed && candidate >= 0) ((nowMs - dwellSinceMs) / 900f).coerceIn(0f, 1f) else 0f
+        if (selectionArmed && candidate != null) ((nowMs - dwellSinceMs) / dwellMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    /** Returns a button index once, after intentional movement and a complete dwell. */
-    fun update(pose: Pose, nowMs: Long): Int? {
+    /** Returns the selected action once, after intentional movement and a complete dwell. */
+    fun update(pose: Pose, nowMs: Long): GazeAction? {
+        dismissedAtNeutral = false
         val base = anchor
         if (base == null) {
             if (firstTiltDirection != 0f && nowMs > secondTiltDeadlineMs) firstTiltDirection = 0f
-            if (abs(pose.pitch) < 12f) readyToOpen = true
-            if (readyToOpen && nowMs >= cooldownUntilMs && abs(pose.pitch) > 20f) {
+            if (abs(pose.pitch) < 12f && abs(pose.yaw) <= 18f) readyToOpen = true
+            val pitch = abs(pose.pitch)
+            if (readyToOpen && nowMs >= cooldownUntilMs && abs(pose.yaw) <= 24f &&
+                pitch > tiltDegrees && pitch <= 50f) {
                 val started = tiltSinceMs ?: nowMs.also { tiltSinceMs = it }
                 if (nowMs - started >= 350L) {
                     if (panorama && sign(pose.pitch) != firstTiltDirection) {
@@ -54,9 +65,9 @@ class GazeMenuState(private val panorama: Boolean = false) {
                         tiltSinceMs = null
                         return null
                     }
-                    // Keep the nearest row outside the neutral viewing band. With an
-                    // anchor of 22 degrees, returning to zero used to select Zoom +.
-                    val newAnchor = Pose(pose.yaw, menuPitch(pose.pitch))
+                    // Keep a fixed anchor relative to Recenter. Using the opening yaw
+                    // made later menus follow the gaze left over from the previous command.
+                    val newAnchor = Pose(0f, menuPitch(pose.pitch, tiltDegrees))
                     anchor = newAnchor
                     openedAtMs = nowMs
                     entryCandidate = hit(pose, newAnchor)
@@ -78,6 +89,7 @@ class GazeMenuState(private val panorama: Boolean = false) {
         val returnedToView = nowMs - openedAtMs >= 200L && abs(pose.pitch) <= 8f
         if (returnedToView || abs(x) > 53f || abs(y) > 42f) {
             reset(nowMs)
+            dismissedAtNeutral = returnedToView
             return null
         }
 
@@ -86,7 +98,7 @@ class GazeMenuState(private val panorama: Boolean = false) {
             candidate = next
             dwellSinceMs = nowMs
         }
-        if (next < 0) {
+        if (next == null) {
             val started = noHitSinceMs ?: nowMs.also { noHitSinceMs = it }
             if (nowMs - started >= 12000L) {
                 reset(nowMs)
@@ -104,27 +116,22 @@ class GazeMenuState(private val panorama: Boolean = false) {
             }
             return null
         }
-        if (next >= 0 && nowMs - dwellSinceMs >= 900L) {
+        if (next != null && nowMs - dwellSinceMs >= dwellMs) {
             reset(nowMs)
             return next
         }
         return null
     }
 
+    private fun hit(pose: Pose, base: Pose): GazeAction? {
+        val x = angleDelta(pose.yaw, base.yaw)
+        val y = pose.pitch - base.pitch
+        return controls.firstOrNull { it.contains(x, y) }?.action
+    }
+
     companion object {
         fun angleDelta(a: Float, b: Float): Float = ((a - b + 540f) % 360f) - 180f
-        const val BUTTON_HALF_WIDTH = 9.3f
-        const val BUTTON_HALF_HEIGHT = 5.7f
-        fun target(index: Int): Pair<Float, Float> = ((index % 3 - 1) * 20f) to (16f - index / 3 * 16f)
-        fun menuPitch(openingPitch: Float): Float = sign(openingPitch) * abs(openingPitch).coerceIn(36f, 54f)
-
-        private fun hit(pose: Pose, base: Pose): Int {
-            val x = angleDelta(pose.yaw, base.yaw)
-            val y = pose.pitch - base.pitch
-            return (0..8).firstOrNull { index ->
-                val (tx, ty) = target(index)
-                abs(x - tx) <= BUTTON_HALF_WIDTH && abs(y - ty) <= BUTTON_HALF_HEIGHT
-            } ?: -1
-        }
+        fun menuPitch(openingPitch: Float, threshold: Float = 20f): Float =
+            sign(openingPitch) * max(30f, threshold + 3f)
     }
 }

@@ -5,9 +5,11 @@ import vm from 'node:vm';
 
 const source = readFileSync(new URL('../app/src/main/assets/browser-video-controls.js', import.meta.url), 'utf8');
 const regionSource = readFileSync(new URL('../app/src/main/assets/browser-video-region.js', import.meta.url), 'utf8');
-function environment(videos) {
+const videoStatus = readFileSync(new URL('../app/src/main/assets/browser-video-status.js', import.meta.url), 'utf8');
+function environment(videos, frames = []) {
   const window = {};
-  const control = vm.runInNewContext(source, { window, document: { querySelectorAll: () => videos } });
+  const document = { querySelectorAll: selector => selector === 'video' ? videos : frames };
+  const control = vm.runInNewContext(source, { window, document });
   return { window, control };
 }
 function video(overrides = {}) {
@@ -33,6 +35,18 @@ test('successful play is confirmed after its promise resolves', async () => {
   await settle();
   assert.equal(window.__jiraVrMediaCommand.status, 'playing');
 });
+test('watch action leaves an already playing movie running', () => {
+  const v = video({ paused: false });
+  assert.equal(environment([v]).control('Play if paused', 11), 'playing');
+  assert.equal(v.paused, false);
+});
+test('detection recognizes a ready website video before it starts playing', () => {
+  const v = video({ readyState: 1 });
+  const document = { querySelectorAll: selector => selector === 'video' ? [v] : [] };
+  const result = vm.runInNewContext(videoStatus, { document });
+  assert.equal(result.paused, true);
+  assert.equal(result.duration, 100);
+});
 test('pause stops the playing video before a larger paused video', () => {
   const playing = video({ paused: false });
   const paused = video({ clientWidth: 1920, clientHeight: 1080 });
@@ -43,6 +57,15 @@ test('pause stops the playing video before a larger paused video', () => {
 });
 test('missing top-level video returns an explicit status', () => {
   assert.equal(environment([]).control('Play/Pause', 4), 'no-video');
+});
+test('seeks an active video in an accessible embedded player', () => {
+  const embedded = video({ paused: false });
+  const frame = { contentDocument: { querySelectorAll: selector => selector === 'video' ? [embedded] : [] } };
+  assert.equal(environment([video()], [frame]).control('+10s', 9), 'seeked');
+  assert.equal(embedded.currentTime, 30);
+});
+test('a cross-origin frame does not block other controls or become a seek target', () => {
+  assert.equal(environment([], [{ contentDocument: null }]).control('+10s', 10), 'no-video');
 });
 test('seek clamps at start and finite duration', () => {
   const v = video({ currentTime: 4, duration: 8 });

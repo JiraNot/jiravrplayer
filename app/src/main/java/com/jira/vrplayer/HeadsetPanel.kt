@@ -1,0 +1,145 @@
+package com.jira.vrplayer
+
+import kotlin.math.abs
+
+internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS }
+
+internal enum class HeadsetEvent {
+    MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
+    SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
+    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST
+}
+
+internal enum class HeadsetField(val title: String) {
+    SEPARATION("Eye separation"), ZOOM("Screen size"), WARP("Lens warp"),
+    LEFT_X("Left horizontal"), RIGHT_X("Right horizontal"), LEFT_Y("Left height"), RIGHT_Y("Right height"),
+    PACKING("Source format"), PROJECTION("Projection"), FOV("Panorama field of view"), LOCK("Flat head lock"),
+    DWELL("Gaze hold"), TILT("Menu tilt")
+}
+
+internal data class HeadsetButton(
+    val text: String, val event: HeadsetEvent, val x: Float, val y: Float,
+    val width: Float, val height: Float = 6f, val field: HeadsetField? = null,
+    val delta: Int = 0, val primary: Boolean = false
+) {
+    fun hit(pose: Pose) = abs(pose.yaw - x) <= width / 2f && abs(pose.pitch - y) <= height / 2f
+}
+
+internal data class HeadsetReadout(val text: String, val x: Float, val y: Float, val key: HeadsetField? = null)
+
+internal data class HeadsetLayout(
+    val page: HeadsetPage,
+    val title: String,
+    val centerX: Float,
+    val centerY: Float,
+    val width: Float,
+    val height: Float,
+    val buttons: List<HeadsetButton>,
+    val readouts: List<HeadsetReadout> = emptyList()
+) {
+    fun covers(pose: Pose) = abs(pose.yaw-centerX) <= width/2f && abs(pose.pitch-centerY) <= height/2f
+}
+
+internal object HeadsetPanels {
+    private val keyboard = listOf(
+        listOf("QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"),
+        listOf("1234567890", ".-_/&?=+@", ":%#"),
+        listOf("กขฃคฅฆงจฉช", "ซฌญฎฏฐฑฒณด", "ตถทธนบปผฝพ"),
+        listOf("ฟภมยรลวศษส", "หฬอฮะาำิีึ", "ืุูเแโใไๅ็"),
+        listOf("่้๊๋์ัฤฦฯๆ", "๐๑๒๓๔๕๖๗๘๙")
+    )
+
+    fun layout(page: HeadsetPage, keypad: Int = 0): HeadsetLayout = when (page) {
+        HeadsetPage.BROWSER -> HeadsetLayout(page, "WEB THEATER", 0f, -24f, 53f, 20f, listOf(
+            HeadsetButton("Back", HeadsetEvent.BACK, -21f, -21f, 8f),
+            HeadsetButton("Scroll up", HeadsetEvent.UP, -12f, -21f, 9f),
+            HeadsetButton("Scroll down", HeadsetEvent.DOWN, -2f, -21f, 10f),
+            HeadsetButton("Search", HeadsetEvent.SEARCH, 8f, -21f, 8f, primary = true),
+            HeadsetButton("YouTube", HeadsetEvent.YOUTUBE, 19f, -21f, 11f),
+            HeadsetButton("VR settings", HeadsetEvent.SETTINGS, -10f, -28f, 14f),
+            HeadsetButton("Watch", HeadsetEvent.MOVIE, 6f, -28f, 13f, primary = true),
+            HeadsetButton("Exit VR", HeadsetEvent.EXIT, 20f, -28f, 10f)
+        ))
+        HeadsetPage.KEYBOARD -> {
+            val keys = keyboard[keypad.coerceIn(keyboard.indices)].flatMapIndexed { row, letters ->
+                letters.mapIndexed { col, letter ->
+                    HeadsetButton(letter.toString(), HeadsetEvent.TYPE,
+                        (col - (letters.length-1)/2f)*4.4f, 4f-row*5.7f, 4.05f, 5f)
+                }
+            }
+            HeadsetLayout(page, "HEADSET SEARCH", 0f, 0f, 52f, 36f, keys + listOf(
+                HeadsetButton("EN / TH", HeadsetEvent.KEYSET, -20f, -13.5f, 9f, 5.6f),
+                HeadsetButton("Space", HeadsetEvent.SPACE, -8f, -13.5f, 13f, 5.6f),
+                HeadsetButton("Delete", HeadsetEvent.DELETE, 3f, -13.5f, 8f, 5.6f),
+                HeadsetButton("Search", HeadsetEvent.SUBMIT, 12f, -13.5f, 8f, 5.6f, primary = true),
+                HeadsetButton("Close", HeadsetEvent.BROWSER, 21f, -13.5f, 8f, 5.6f)
+            ))
+        }
+        HeadsetPage.SETTINGS -> HeadsetLayout(page, "LIVE VR SETTINGS", 16f, 0f, 30f, 37f, listOf(
+            HeadsetButton("Lenses", HeadsetEvent.LENSES, 16f, 11f, 24f),
+            HeadsetButton("Per-eye alignment", HeadsetEvent.EYES, 16f, 4f, 24f),
+            HeadsetButton("Picture", HeadsetEvent.PICTURE, 16f, -3f, 24f),
+            HeadsetButton("Head controls", HeadsetEvent.CONTROLS, 16f, -10f, 24f),
+            HeadsetButton("Grid", HeadsetEvent.GRID, 7f, -16f, 9f, 5f),
+            HeadsetButton("Back to view", HeadsetEvent.CLOSE, 22f, -16f, 15f, 5f, primary = true)
+        ))
+        HeadsetPage.LENSES -> settings(page, "LENS SETUP", HeadsetField.SEPARATION, HeadsetField.ZOOM, HeadsetField.WARP)
+        HeadsetPage.EYES -> settings(page, "PER-EYE ALIGNMENT",
+            HeadsetField.LEFT_X, HeadsetField.RIGHT_X, HeadsetField.LEFT_Y, HeadsetField.RIGHT_Y)
+        HeadsetPage.PICTURE -> settings(page, "PICTURE",
+            HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.FOV, HeadsetField.LOCK)
+        HeadsetPage.CONTROLS -> settings(page, "HEAD CONTROLS", HeadsetField.DWELL, HeadsetField.TILT)
+    }
+
+    private fun settings(page: HeadsetPage, title: String, vararg fields: HeadsetField): HeadsetLayout {
+        val labels = fields.mapIndexed { index, field ->
+            HeadsetReadout(field.title, 5f, 11f - index*7f, field)
+        }
+        val adjustments = labels.flatMap { row -> listOf(
+            HeadsetButton("−", HeadsetEvent.ADJUST, 20.5f, row.y, 5.3f, 5.4f, row.key, -1),
+            HeadsetButton("+", HeadsetEvent.ADJUST, 26.9f, row.y, 5.3f, 5.4f, row.key, 1, true)
+        ) }
+        return HeadsetLayout(page, title, 16f, 0f, 31f, 39f, adjustments + listOf(
+            HeadsetButton("Settings", HeadsetEvent.SETTINGS, 7f, -16f, 10f, 5f),
+            HeadsetButton("Grid", HeadsetEvent.GRID, 17f, -16f, 8f, 5f),
+            HeadsetButton("Done", HeadsetEvent.CLOSE, 26f, -16f, 8f, 5f, primary = true)
+        ), labels)
+    }
+
+    fun nextKeyset(current: Int): Int = (current + 1) % keyboard.size
+    fun keysetLabel(current: Int): String = when (current) {
+        0 -> "English"
+        1 -> "Numbers"
+        else -> "ไทย ${current - 1}/3"
+    }
+}
+
+/** One command per intentional look. Changing panel arms only after leaving the first target. */
+internal class HeadsetDwell {
+    var target: HeadsetButton? = null
+        private set
+    private var since = 0L
+    private var sent = false
+
+    fun reset(initial: HeadsetButton?, now: Long) {
+        target = initial
+        since = now
+        sent = initial != null
+    }
+
+    fun progress(now: Long, holdMs: Long): Float =
+        if (target == null || sent) 0f else ((now - since) / holdMs.toFloat()).coerceIn(0f, 1f)
+
+    fun update(next: HeadsetButton?, now: Long, holdMs: Long): HeadsetButton? {
+        if (next != target) {
+            target = next
+            since = now
+            sent = false
+        }
+        if (next != null && !sent && now - since >= holdMs) {
+            sent = true
+            return next
+        }
+        return null
+    }
+}

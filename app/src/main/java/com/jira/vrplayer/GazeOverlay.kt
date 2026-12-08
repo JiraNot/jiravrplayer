@@ -4,72 +4,361 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
-import kotlin.math.*
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.min
 
-class GazeOverlay(context: Context, private val pose: () -> Pose,
-                  projection: Projection, private val eyeOffset: () -> Float,
-                  private val command: (String) -> Unit,
-                  private val browserClick: (Float, Float) -> Unit,
-                  private val uv: (Pose) -> Pair<Float,Float>?) : View(context) {
-    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
-    private val buttonBounds = RectF()
-    private val labels=listOf("-10s", "Play/Pause", "+10s", "Recenter", "SBS Mode", "Exit VR", "Gaze click", "Zoom +", "Zoom -")
-    private val menu=GazeMenuState(projection != Projection.FLAT)
-    private var stableUv: Pair<Float,Float>?=null; private var stableSince=0L; private var clicked=false
-    var gazeEnabled=false
+internal class GazeOverlay(
+    context: Context,
+    private val pose: () -> Pose,
+    projection: Projection,
+    profile: VrProfile,
+    private val alignment: (Int) -> EyeAlignment,
+    private val command: (GazeAction) -> Unit,
+    private val browserClick: (Float, Float) -> Unit,
+    private val menuEvent: (String) -> Unit,
+    private val hasPlayback: Boolean,
+    browserPlayback: Boolean,
+    calibration: Boolean,
+    private val panelCommand: (HeadsetButton) -> Unit,
+    private val settingValue: (HeadsetField) -> String,
+    private val uv: (Pose) -> Pair<Float, Float>?
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val bounds = RectF()
+    private val icon = Path()
+    private val menu = GazeMenuState(
+        projection != Projection.FLAT, profile.dwellMs, profile.tiltDegrees,
+        if (browserPlayback) GazeControls.web else if (hasPlayback) GazeControls.playback else GazeControls.viewing
+    )
+    private val panelCanvas = HeadsetPanelCanvas()
+    private val panelDwell = HeadsetDwell()
+    private var panel: HeadsetLayout? = null
+    private var searchText = ""
+    private var searchHint = ""
+    private var playbackTime = 0.0
+    private var playbackDuration = 0.0
+    private var stableUv: Pair<Float, Float>? = null
+    private var stableSince = 0L
+    private var clicked = false
+    private var browserNeedsMotion = true
+    var gazeEnabled = false
     var videoRegionUnavailable = false
-    private var message=if (projection == Projection.FLAT) "Tilt up/down to open controls" else "Tilt, return to center, and tilt again for controls"
-    private var messageUntil=SystemClock.uptimeMillis()+5000
-    fun reset() { menu.reset(SystemClock.uptimeMillis());clearBrowserDwell() }
-    fun showMessage(s: String) { message=s; messageUntil=SystemClock.uptimeMillis()+2200 }
-    private fun clearBrowserDwell() { stableUv=null;clicked=false;stableSince=0L }
-    private fun update(p: Pose, now: Long) {
-        val wasOpen=menu.anchor!=null
-        val selected=menu.update(p,now)
-        if(selected!=null){clearBrowserDwell();post { command(labels[selected]) };return}
-        if(wasOpen || menu.anchor!=null){clearBrowserDwell();return}
-        if(gazeEnabled && now>menu.cooldownUntilMs && abs(p.pitch)<18) {
-            val next=uv(p)
-            if(next==null){clearBrowserDwell();return}
-            val old=stableUv
-            if(old==null || hypot(next.first-old.first,next.second-old.second)>.035f) {
-                stableUv=next;stableSince=now;clicked=false
-            } else if(!clicked && now-stableSince>=1500) {clicked=true;post { browserClick(next.first,next.second) }}
-        } else {
+    private var message = when {
+        calibration -> "Alignment grid   •   Back to adjust"
+        projection == Projection.FLAT -> "Tilt up or down for controls"
+        else -> "Tilt, return to center, then tilt again"
+    }
+    private var messageUntil = SystemClock.uptimeMillis() + 5000L
+
+    fun reset() {
+        val now = SystemClock.uptimeMillis()
+        menu.reset(now)
+        panelDwell.reset(null, now)
+        clearBrowserDwell()
+    }
+
+    fun updateProfile(profile: VrProfile) {
+        menu.dwellMs = profile.dwellMs
+        menu.tiltDegrees = profile.tiltDegrees
+    }
+
+    fun present(next: HeadsetLayout?, query: String = "", hint: String = "") {
+        searchText = query
+        searchHint = hint
+        if (next == panel) return
+        val now = SystemClock.uptimeMillis()
+        panel = next
+        panelDwell.reset(next?.buttons?.firstOrNull { it.hit(pose()) }, now)
+        menu.reset(now)
+        clearBrowserDwell()
+        browserNeedsMotion = true
+        messageUntil = 0
+    }
+
+    fun rearmBrowserPage() {
+        browserNeedsMotion = true
+        clearBrowserDwell()
+    }
+
+    fun showMessage(text: String) {
+        message = text
+        messageUntil = SystemClock.uptimeMillis() + 2200L
+    }
+
+    fun setPlayback(time: Double, duration: Double) {
+        playbackDuration = duration.takeIf { it.isFinite() && it > 0 } ?: 0.0
+        playbackTime = if (playbackDuration > 0 && time.isFinite()) time.coerceIn(0.0, playbackDuration) else 0.0
+    }
+
+    private fun clearBrowserDwell() {
+        stableUv = null
+        clicked = false
+        stableSince = 0L
+    }
+
+    private fun update(pose: Pose, now: Long) {
+        val currentPanel = panel
+        if (currentPanel != null) {
+            val target = currentPanel.buttons.firstOrNull { it.hit(pose) }
+            panelDwell.update(target, now, menu.dwellMs)?.let { selected ->
+                panelEvent(selected, currentPanel)
+            }
+            if (currentPanel.page == HeadsetPage.BROWSER && !currentPanel.covers(pose)) {
+                updateBrowserGaze(pose, now)
+            } else {
+                clearBrowserDwell()
+            }
+            return
+        }
+        val wasOpen = menu.anchor != null
+        val selected = menu.update(pose, now)
+        if (selected != null) {
             clearBrowserDwell()
+            post { command(selected) }
+            return
+        }
+        val anchor = menu.anchor
+        if (wasOpen && anchor == null) {
+            menuEvent(if (menu.dismissedAtNeutral) "menu dismissed at neutral" else "menu dismissed")
+        }
+        if (!wasOpen && anchor != null) {
+            menuEvent("menu opened at yaw ${anchor.yaw.toInt()}, pitch ${anchor.pitch.toInt()}")
+        }
+        if (wasOpen || anchor != null) {
+            clearBrowserDwell()
+            return
+        }
+        updateBrowserGaze(pose, now)
+    }
+
+    private fun panelEvent(selected: HeadsetButton, layout: HeadsetLayout) {
+        post { if (panel == layout) panelCommand(selected) }
+    }
+
+    private fun updateBrowserGaze(pose: Pose, now: Long) {
+        if (!gazeEnabled || now <= menu.cooldownUntilMs) {
+            clearBrowserDwell()
+            return
+        }
+        val next = uv(pose)
+        if (next == null) {
+            clearBrowserDwell()
+            return
+        }
+        val previous = stableUv
+        if (previous == null) {
+            stableUv = next
+            stableSince = now
+            clicked = false
+        } else if (hypot(next.first - previous.first, next.second - previous.second) > .035f) {
+            stableUv = next
+            stableSince = now
+            clicked = false
+            browserNeedsMotion = false
+        } else if (!browserNeedsMotion && !clicked && now - stableSince >= 1500L) {
+            clicked = true
+            post { browserClick(next.first, next.second) }
         }
     }
-    override fun onDraw(c: Canvas) {
-        super.onDraw(c);val now=SystemClock.uptimeMillis();val p=pose();update(p,now)
-        val half=width/2f; val cy=height/2f; val scale=min(half,height.toFloat())/88f
-        for(eye in 0..1) {
-            val cx=(eye+.5f)*half + (if (eye == 0) 1f else -1f) * eyeOffset() * half / 2f
-            c.save();c.clipRect(eye*half,0f,(eye+1)*half,height.toFloat())
-            paint.style=Paint.Style.STROKE;paint.strokeWidth=2f;paint.color=Color.WHITE;c.drawCircle(cx,cy,7f,paint)
-            val base=menu.anchor
-            if(base!=null){
-                val dx=GazeMenuState.angleDelta(p.yaw,base.yaw); val dy=p.pitch-base.pitch
-                labels.forEachIndexed { i,s ->
-                    val (tx,ty)=GazeMenuState.target(i);val x=cx+(tx-dx)*scale;val y=cy-(ty-dy)*scale
-                    val w=GazeMenuState.BUTTON_HALF_WIDTH*scale; val h=GazeMenuState.BUTTON_HALF_HEIGHT*scale
-                    val r=buttonBounds.apply { set(x-w,y-h,x+w,y+h) }
-                    paint.style=Paint.Style.FILL;paint.color=if(i==menu.candidate && menu.selectionArmed)0xEF216C85.toInt() else 0xDD26313F.toInt();c.drawRoundRect(r,6f,6f,paint)
-                    paint.color=Color.WHITE;paint.textAlign=Paint.Align.CENTER;paint.textSize=scale*2.3f;c.drawText(s,x,y+paint.textSize/3,paint)
-                    if(i==menu.candidate && menu.selectionArmed){paint.color=0xFF8DE4FF.toInt();c.drawRect(r.left,r.bottom-3f,r.left+r.width()*menu.progress(now),r.bottom,paint)}
-                }
-            } else if(gazeEnabled && stableUv!=null && !clicked) {
-                paint.color=0xFF8DE4FF.toInt();paint.style=Paint.Style.STROKE;c.drawArc(cx-12,cy-12,cx+12,cy+12,-90f,360f*((now-stableSince)/1500f).coerceIn(0f,1f),false,paint)
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val now = SystemClock.uptimeMillis()
+        val p = pose()
+        update(p, now)
+        val half = width / 2f
+        val unit = min(half, height.toFloat()) / 78f
+        for (eye in 0..1) {
+            val offset = alignment(eye)
+            val viewportCenter = (eye + .5f) * half
+            val eyeAspect = half / height.coerceAtLeast(1).toFloat()
+            val panelShift = if (panel != null) BrowserPlane.convergence(eye, eyeAspect, 1.8f)*half else 0f
+            val usingBrowser = panel?.page == HeadsetPage.BROWSER
+            val pageShift = if (usingBrowser) BrowserPlane.convergence(eye, eyeAspect)*half else 0f
+            val cx = viewportCenter + offset.x * half
+            val cy = (.5f + offset.y) * height
+            canvas.save()
+            canvas.clipRect(eye * half, 0f, (eye + 1) * half, height.toFloat())
+            val anchor = menu.anchor
+            val currentPanel = panel
+            if (currentPanel != null) {
+                panelCanvas.draw(canvas, currentPanel, cx + panelShift - p.yaw*unit, cy + p.pitch*unit, unit,
+                    panelDwell.target, panelDwell.progress(now, menu.dwellMs), searchText, searchHint, settingValue)
+            } else if (anchor != null) {
+                val x = cx - GazeMenuState.angleDelta(p.yaw, anchor.yaw) * unit
+                val y = cy + (p.pitch - anchor.pitch) * unit
+                drawMenu(canvas, x, y, unit, now)
             }
-            if(now<messageUntil){paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textAlign=Paint.Align.CENTER;paint.textSize=scale*2.3f;c.drawText(message,cx,height-16f,paint)}
-            if(videoRegionUnavailable){
-                paint.style=Paint.Style.FILL;paint.color=Color.WHITE;paint.textAlign=Paint.Align.CENTER;paint.textSize=scale*2.3f
-                c.drawText("No visible HTML5 video. Try full-screen video or switch to Mono.",cx,height-50f,paint)
+            val shift = if (usingBrowser && currentPanel?.covers(p) != true) pageShift else panelShift
+            drawReticle(canvas, cx + shift, cy, unit, anchor != null, now)
+            if (now < messageUntil) {
+                val messageY = if (currentPanel == null) height - 17f else 24f*unit/2f
+                drawStatus(canvas, message, viewportCenter, messageY, unit)
             }
-            c.restore()
+            if (videoRegionUnavailable) {
+                drawStatus(canvas, "Try video fullscreen or Flat Mono", viewportCenter, height - 54f, unit)
+            }
+            canvas.restore()
         }
-        if(isAttachedToWindow)postInvalidateDelayed(33)
+        if (isAttachedToWindow) postInvalidateDelayed(33)
+    }
+
+    private fun drawMenu(canvas: Canvas, x: Float, y: Float, unit: Float, now: Long) {
+        val halfWidth = if (hasPlayback) 24.2f else 20.5f
+        val halfHeight = if (hasPlayback) 13.7f else 6.6f
+        bounds.set(x - halfWidth*unit, y - halfHeight*unit, x + halfWidth*unit, y + halfHeight*unit)
+        paint.style = Paint.Style.FILL
+        paint.color = 0xF3151720.toInt()
+        canvas.drawRoundRect(bounds, 2.5f*unit, 2.5f*unit, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = .1f*unit
+        paint.color = 0xFF43465E.toInt()
+        canvas.drawRoundRect(bounds, 2.5f*unit, 2.5f*unit, paint)
+
+        if (hasPlayback && playbackDuration > 0) {
+            val start = x - 21.5f*unit
+            val end = x + 21.5f*unit
+            val track = y + 1.15f*unit
+            paint.strokeWidth = .19f*unit
+            paint.color = 0xFF575B71.toInt()
+            canvas.drawLine(start, track, end, track, paint)
+            paint.color = AppColors.accent
+            canvas.drawLine(start, track,
+                start + (end-start)*(playbackTime/playbackDuration).toFloat(), track, paint)
+        }
+
+        menu.controls.forEach { control ->
+            val px = x + control.x * unit
+            val py = y - control.y * unit
+            val w = control.halfWidth * unit
+            val h = control.halfHeight * unit
+            bounds.set(px - w, py - h, px + w, py + h)
+            val focused = menu.selectionArmed && menu.candidate == control.action
+            val primary = control.action == GazeAction.PLAY_PAUSE
+            paint.style = Paint.Style.FILL
+            paint.color = when {
+                focused -> AppColors.accent
+                primary -> 0xFF423B6E.toInt()
+                else -> 0xFF242634.toInt()
+            }
+            canvas.drawRoundRect(bounds, 1.45f*unit, 1.45f*unit, paint)
+            val foreground = if (focused) AppColors.onAccent else AppColors.text
+            val transport = control.action == GazeAction.BACK || primary || control.action == GazeAction.FORWARD
+            if (transport) {
+                drawIcon(canvas, control.action, px, py - 1.45f*unit, 3.8f*unit, foreground)
+                drawText(canvas, control.action.label, px, py + 3.35f*unit, 2.4f*unit, foreground)
+            } else {
+                drawIcon(canvas, control.action, px, py - 1.1f*unit, 2.8f*unit, foreground)
+                drawText(canvas, control.action.label, px, py + 2.7f*unit, 1.8f*unit, foreground)
+            }
+            if (focused) {
+                paint.style = Paint.Style.FILL
+                val left = px - w + .9f*unit
+                val right = px + w - .9f*unit
+                val bottom = py + h - .72f*unit
+                paint.color = 0x4D191437
+                canvas.drawRoundRect(left, bottom - .2f*unit, right, bottom, unit, unit, paint)
+                paint.color = AppColors.onAccent
+                canvas.drawRoundRect(left, bottom - .2f*unit,
+                    left + (right - left)*menu.progress(now), bottom, unit, unit, paint)
+            }
+        }
+    }
+
+    private fun drawIcon(canvas: Canvas, action: GazeAction, x: Float, y: Float, size: Float, color: Int) {
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.scale(size, size)
+        paint.color = color
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = .08f
+        when (action) {
+            GazeAction.BACK, GazeAction.FORWARD -> {
+                if (action == GazeAction.BACK) canvas.scale(-1f, 1f)
+                canvas.drawArc(-.36f, -.29f, .36f, .43f, -63f, -287f, false, paint)
+                canvas.drawLine(.16f, -.26f, .38f, -.25f, paint)
+                canvas.drawLine(.38f, -.25f, .36f, -.46f, paint)
+            }
+            GazeAction.PLAY_PAUSE -> {
+                paint.style = Paint.Style.FILL
+                icon.rewind()
+                icon.moveTo(-.44f, -.36f)
+                icon.lineTo(-.44f, .36f)
+                icon.lineTo(.04f, 0f)
+                icon.close()
+                canvas.drawPath(icon, paint)
+                canvas.drawRoundRect(.14f, -.32f, .24f, .32f, .025f, .025f, paint)
+                canvas.drawRoundRect(.35f, -.32f, .45f, .32f, .025f, .025f, paint)
+            }
+            GazeAction.RECENTER -> {
+                canvas.drawCircle(0f, 0f, .28f, paint)
+                canvas.drawLine(-.43f, 0f, -.23f, 0f, paint)
+                canvas.drawLine(.23f, 0f, .43f, 0f, paint)
+                canvas.drawLine(0f, -.43f, 0f, -.23f, paint)
+                canvas.drawLine(0f, .23f, 0f, .43f, paint)
+            }
+            GazeAction.EXIT -> {
+                icon.rewind()
+                icon.moveTo(.03f, -.36f)
+                icon.lineTo(-.37f, -.36f)
+                icon.lineTo(-.37f, .36f)
+                icon.lineTo(.03f, .36f)
+                canvas.drawPath(icon, paint)
+                canvas.drawLine(-.10f, 0f, .42f, 0f, paint)
+                canvas.drawLine(.42f, 0f, .21f, -.20f, paint)
+                canvas.drawLine(.42f, 0f, .21f, .20f, paint)
+            }
+            GazeAction.BROWSER -> {
+                canvas.drawCircle(0f, 0f, .41f, paint)
+                canvas.drawOval(-.18f, -.41f, .18f, .41f, paint)
+                canvas.drawLine(-.40f, 0f, .40f, 0f, paint)
+            }
+            GazeAction.SETTINGS -> {
+                canvas.drawLine(-.42f, -.25f, .42f, -.25f, paint)
+                canvas.drawLine(-.42f, .25f, .42f, .25f, paint)
+                canvas.drawCircle(-.14f, -.25f, .10f, paint)
+                canvas.drawCircle(.15f, .25f, .10f, paint)
+            }
+        }
+        canvas.restore()
+    }
+
+    private fun drawReticle(canvas: Canvas, x: Float, y: Float, unit: Float, menuOpen: Boolean, now: Long) {
+        val radius = .51f * unit
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = .23f*unit
+        paint.color = 0xE5242634.toInt()
+        canvas.drawCircle(x, y, radius, paint)
+        paint.strokeWidth = .105f*unit
+        paint.color = Color.WHITE
+        canvas.drawCircle(x, y, radius, paint)
+        if (!menuOpen && gazeEnabled && !browserNeedsMotion && stableUv != null && !clicked) {
+            val width = radius * 2f
+            paint.color = AppColors.accent
+            canvas.drawArc(x - width, y - width, x + width, y + width, -90f,
+                360f*((now - stableSince)/1500f).coerceIn(0f, 1f), false, paint)
+        }
+    }
+
+    private fun drawStatus(canvas: Canvas, text: String, x: Float, y: Float, unit: Float) {
+        drawText(canvas, text, x, y, 2.05f*unit, AppColors.text)
+    }
+
+    private fun drawText(canvas: Canvas, text: String, x: Float, baseline: Float, size: Float, color: Int) {
+        paint.style = Paint.Style.FILL
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = size
+        paint.color = color
+        canvas.drawText(text, x, baseline, paint)
     }
 }
