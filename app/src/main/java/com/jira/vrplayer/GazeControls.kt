@@ -8,6 +8,7 @@ internal enum class GazeAction(val label: String) {
     FORWARD("+10 sec"),
     RECENTER("Recenter"),
     BROWSER("Browse"),
+    COLLECTION("Lists"),
     SETTINGS("Settings"),
     EXIT("Exit VR")
 }
@@ -31,10 +32,11 @@ internal object GazeControls {
         GazeControl(GazeAction.FORWARD, 16f, 6f, 6.8f, 5.5f)
     )
     val web = transport + listOf(
-        GazeControl(GazeAction.BROWSER, -17f, -7.5f, 5.15f, 4.4f),
-        GazeControl(GazeAction.RECENTER, -5.7f, -7.5f, 5.15f, 4.4f),
-        GazeControl(GazeAction.SETTINGS, 5.7f, -7.5f, 5.15f, 4.4f),
-        GazeControl(GazeAction.EXIT, 17f, -7.5f, 5.15f, 4.4f)
+        GazeControl(GazeAction.BROWSER, -18f, -7.5f, 4.1f, 4.4f),
+        GazeControl(GazeAction.COLLECTION, -9f, -7.5f, 4.1f, 4.4f),
+        GazeControl(GazeAction.RECENTER, 0f, -7.5f, 4.1f, 4.4f),
+        GazeControl(GazeAction.SETTINGS, 9f, -7.5f, 4.1f, 4.4f),
+        GazeControl(GazeAction.EXIT, 18f, -7.5f, 4.1f, 4.4f)
     )
     val playback = transport + listOf(
         GazeControl(GazeAction.RECENTER, -15f, -7.5f, 7f, 4.4f),

@@ -18,6 +18,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.roundToInt
@@ -81,16 +82,19 @@ internal class PlayerChrome(
     onBack: () -> Unit,
     onHome: () -> Unit,
     onNavigate: (String) -> Unit,
-    onVr: () -> Unit
+    onVr: () -> Unit,
+    private val onVoice: () -> Unit,
+    onExternal: () -> Unit,
+    onWideView: () -> Boolean
 ) {
     val root = FrameLayout(context).apply { setBackgroundColor(AppColors.background) }
     val normal = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     val content = FrameLayout(context)
     private val browserBar = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(context.dp(10), context.dp(6), context.dp(10), context.dp(8))
+        setPadding(context.dp(4), 0, context.dp(4), 0)
     }
-    val address = searchInput("Search Google or enter a website", onNavigate)
+    val address = searchInput("Search or URL", onNavigate)
     private var url = ""
     private var searchDraft = ""
     private var currentPage = AppPage.BROWSER
@@ -115,27 +119,46 @@ internal class PlayerChrome(
         AppPage.SETTINGS to context.action("VR settings") { onPage(AppPage.SETTINGS) }
     )
     private val vrButton = context.action("Enter VR", AppColors.accent, AppColors.onAccent, onVr)
+    private val barVr = context.action("VR", AppColors.raised, AppColors.accent, onVr)
 
     init {
         root.addView(normal, FrameLayout.LayoutParams(-1, -1))
         fun barButton(text: String, description: String, click: () -> Unit) =
             context.action(text, AppColors.background, onClick = click).apply {
                 contentDescription = description
-                textSize = 21f
+                textSize = 16f
+                setPadding(0, 0, 0, 0)
             }
         browserBar.addView(barButton("‹", "Back", onBack), LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         browserBar.addView(barButton("⌂", "Browser home", onHome), LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
-        browserBar.addView(address, LinearLayout.LayoutParams(0, context.dp(48), 1f))
+        browserBar.addView(address, LinearLayout.LayoutParams(0, context.dp(38), 1f))
+        val voice = barButton("Mic", "Voice search", onVoice).apply { textSize = 11f }
+        browserBar.addView(voice, LinearLayout.LayoutParams(context.dp(44), context.dp(48)))
+        browserBar.addView(barVr, LinearLayout.LayoutParams(context.dp(70), context.dp(48)))
+        val more = barButton("⋮", "Browser menu") {}
+        more.setOnClickListener {
+            PopupMenu(context, more).apply {
+                menu.add("Media").setOnMenuItemClickListener { onPage(AppPage.MEDIA); true }
+                menu.add("VR settings").setOnMenuItemClickListener { onPage(AppPage.SETTINGS); true }
+                menu.add("Open in browser or app").setOnMenuItemClickListener { onExternal(); true }
+                menu.add("Toggle wide web view").setOnMenuItemClickListener { onWideView(); true }
+                show()
+            }
+        }
+        browserBar.addView(more, LinearLayout.LayoutParams(context.dp(44), context.dp(48)))
         address.setOnFocusChangeListener { _, focused ->
             if (focused) {
                 address.setText(url)
                 address.selectAll()
+                barVr.text = "Go"
+                barVr.contentDescription = "Go"
+                barVr.setOnClickListener { onNavigate(address.text.toString()) }
             } else {
                 renderAddress()
+                applyWatchLabel()
+                barVr.setOnClickListener { onVr() }
             }
         }
-        browserBar.addView(barButton("→", "Open address or search") { onNavigate(address.text.toString()) },
-            LinearLayout.LayoutParams(context.dp(48), context.dp(48)))
         normal.addView(browserBar)
         normal.addView(loadProgress, LinearLayout.LayoutParams(-1, context.dp(2)))
         fullscreenBar.addView(context.action("Close fullscreen", onClick = onBack))
@@ -159,7 +182,7 @@ internal class PlayerChrome(
         browserFullscreen = fullscreen
         browserBar.visibility = if (page == AppPage.BROWSER && !fullscreen && canEnterVr) View.VISIBLE else View.GONE
         setProgress(loadProgress.progress)
-        navigation.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        navigation.visibility = if (fullscreen || browserBar.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         fullscreenBar.visibility = if (fullscreen) View.VISIBLE else View.GONE
         vrButton.visibility = if (canEnterVr) View.VISIBLE else View.GONE
         applyWatchLabel()
@@ -184,6 +207,10 @@ internal class PlayerChrome(
             currentPage != AppPage.BROWSER -> "Enter VR"
             videoFound || browserFullscreen -> "Watch in VR"
             else -> "VR Browser"
+        }
+        if (!address.hasFocus()) {
+            barVr.text = if (videoFound) "Watch" else "VR"
+            barVr.contentDescription = if (videoFound) "Watch in VR" else "VR Browser"
         }
     }
 
@@ -259,6 +286,7 @@ internal class PlayerChrome(
         entry.addView(buttons, spacing(top = 12))
         entry.addView(context.action("Browse in VR", AppColors.raised, AppColors.accent, onHeadset),
             spacing(top = 10, height = 48))
+        entry.addView(context.action("Voice search", onClick = onVoice), spacing(top = 8, height = 48))
         return scroll
     }
 

@@ -1,4 +1,10 @@
-# Validation — Jira VR Player 0.1.3-alpha
+# Jira VR Player validation
+
+## 0.1.4-alpha
+
+Version code 5. Windows debug build, Kotlin tests, Android lint and the 13 browser tests passed. The signed debug APK installed over the previous version on the S23 Ultra. A public YouTube video entered Watch in VR and decoded frames. The website's authentication session belongs to whichever browser or app handles the external link. Provider account sign-in, a complete spoken query, and Bilibili content parity were not part of these checks.
+
+## 0.1.3-alpha
 
 Recorded on 2026-12-09. The checkout started clean at `8e0f7ff`. The Android application ID is `com.jira.vrplayer` and the version code is 4.
 

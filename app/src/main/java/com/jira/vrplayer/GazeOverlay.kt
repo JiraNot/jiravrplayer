@@ -255,10 +255,10 @@ internal class GazeOverlay(
             val foreground = if (focused) AppColors.onAccent else AppColors.text
             val transport = control.action == GazeAction.BACK || primary || control.action == GazeAction.FORWARD
             if (transport) {
-                drawIcon(canvas, control.action, px, py - 1.45f*unit, 3.8f*unit, foreground)
+                drawIcon(canvas, control.action, px, py - 1.45f*unit, 3.05f*unit, foreground)
                 drawText(canvas, control.action.label, px, py + 3.35f*unit, 2.4f*unit, foreground)
             } else {
-                drawIcon(canvas, control.action, px, py - 1.1f*unit, 2.8f*unit, foreground)
+                drawIcon(canvas, control.action, px, py - 1.1f*unit, 2.25f*unit, foreground)
                 drawText(canvas, control.action.label, px, py + 2.7f*unit, 1.8f*unit, foreground)
             }
             if (focused) {
@@ -328,6 +328,12 @@ internal class GazeOverlay(
                 canvas.drawLine(-.42f, .25f, .42f, .25f, paint)
                 canvas.drawCircle(-.14f, -.25f, .10f, paint)
                 canvas.drawCircle(.15f, .25f, .10f, paint)
+            }
+            GazeAction.COLLECTION -> {
+                for (row in -1..1) {
+                    val yLine = row * .24f
+                    canvas.drawLine(-.35f, yLine, .35f, yLine, paint)
+                }
             }
         }
         canvas.restore()

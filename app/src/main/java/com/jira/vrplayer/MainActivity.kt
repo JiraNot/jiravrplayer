@@ -78,9 +78,23 @@ class MainActivity : Activity() {
     private var headsetQuery = ""
     private var headsetKeyset = 0
     private var headsetSearchOnYouTube = false
+    private var headsetSearchOnBilibili = false
     private var detectedVideo = false
     private var foreground = false
     private var websiteStartCommand: Int? = null
+    private val voiceSearch by lazy { VoiceSearch(this) }
+    private var voiceFromHeadset = false
+    private var microphonePrompt = false
+    private var theaterScrollAttempt = -1
+    private var wideWebView = true
+    private var resumedTheaterToken = -1
+    private var collectionReturn: HeadsetPage? = null
+    private var collectionComments = false
+    private var collectionIndex = 0
+    private var collectionItems = emptyList<Pair<String, String>>()
+    private val collectionScript by lazy {
+        assets.open("browser-theater-content.js").bufferedReader().use { it.readText() }
+    }
     private val packing get() = if (source == Source.GRID) Packing.MONO else settings.packing
     private val projection get() = if (source == Source.GRID) Projection.FLAT else settings.projection
     private var vr=false; private var generation=0
@@ -115,7 +129,9 @@ class MainActivity : Activity() {
         tracker=HeadTracker(this){windowManager.defaultDisplay.rotation}
         settingsStore = VrSettingsStore(this)
         settings = settingsStore.load()
-        chrome = PlayerChrome(this, ::showPage, ::browserBack, ::showBrowserHome, ::navigate, ::onVrButton)
+        wideWebView = getPreferences(MODE_PRIVATE).getBoolean("wideWebView", true)
+        chrome = PlayerChrome(this, ::showPage, ::browserBack, ::showBrowserHome, ::navigate,
+            ::onVrButton, { startVoiceSearch(false) }, ::openExternal, ::toggleWideWebView)
         setContentView(root)
         browserRoot=FrameLayout(this);web=WebView(this);browserRoot.addView(web,fill())
         configureWeb()
@@ -132,14 +148,112 @@ class MainActivity : Activity() {
         root.post(detectVideo)
     }
     private fun fill()=FrameLayout.LayoutParams(-1,-1)
+    private fun toggleWideWebView(): Boolean {
+        wideWebView = !wideWebView
+        getPreferences(MODE_PRIVATE).edit().putBoolean("wideWebView", wideWebView).apply()
+        applyWebViewport()
+        toast(if (wideWebView) "Wide web view" else "Website's original view")
+        return wideWebView
+    }
+
+    private fun applyWebViewport() {
+        if (browserHome || source != Source.WEB) return
+        val wide = wideWebView && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
+            (!vr || headsetPage == HeadsetPage.BROWSER || headsetPage == HeadsetPage.KEYBOARD)
+        web.evaluateJavascript("""
+            (function(wide, theater) {
+                const head = document.head;
+                if (!head) return;
+                const youtube = location.hostname === 'm.youtube.com';
+                let layout = head.querySelector('style[data-jira-theater]');
+                if (youtube && theater && !layout) {
+                    layout = document.createElement('style');
+                    layout.setAttribute('data-jira-theater', '');
+                    layout.textContent = 'ytm-mobile-topbar-renderer:not(:has(video)), #header-bar:not(:has(video)) { visibility: hidden !important; }';
+                    head.append(layout);
+                } else if (!theater) {
+                    layout?.remove();
+                }
+                let meta = head.querySelector('meta[name=viewport]');
+                if (wide) {
+                    if (!meta) {
+                        meta = document.createElement('meta');
+                        meta.name = 'viewport';
+                        meta.setAttribute('data-jira-created', '');
+                        head.append(meta);
+                    }
+                    if (!meta.hasAttribute('data-jira-original')) {
+                        meta.setAttribute('data-jira-original', meta.getAttribute('content') || '');
+                    }
+                    meta.content = 'width=1120';
+                } else if (meta?.hasAttribute('data-jira-created')) {
+                    meta.remove();
+                } else if (meta?.hasAttribute('data-jira-original')) {
+                    meta.content = meta.getAttribute('data-jira-original');
+                    meta.removeAttribute('data-jira-original');
+                }
+            })($wide, ${vr && headsetPage == null})
+        """.trimIndent(), null)
+    }
+    private fun openExternal(url: String = web.url.orEmpty()) {
+        val uri = Uri.parse(url)
+        if (uri.scheme != "https" || uri.host.isNullOrEmpty()) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            toast("No browser is available")
+        }
+    }
+
+    private fun startVoiceSearch(inHeadset: Boolean) {
+        voiceFromHeadset = inHeadset
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            microphonePrompt = true
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 201)
+            return
+        }
+        listenForSearch(inHeadset)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != 201) return
+        microphonePrompt = false
+        if (grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            root.post { listenForSearch(voiceFromHeadset && vr) }
+        } else {
+            toast("Microphone permission is required for voice search")
+        }
+    }
+
+    private fun listenForSearch(inHeadset: Boolean) {
+        voiceSearch.start(
+            { message -> if (inHeadset) overlay?.showMessage(message) else toast(message) },
+            { words ->
+                if (inHeadset && vr) {
+                    setHeadsetSearchProvider()
+                    headsetQuery = words
+                    showHeadsetPanel(HeadsetPage.KEYBOARD)
+                } else navigate(words)
+            }
+        )
+    }
     private fun detach(v:View){(v.parent as? ViewGroup)?.removeView(v)}
     private fun configureWeb(){
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;mediaPlaybackRequiresUserGesture=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW;setSupportMultipleWindows(false);useWideViewPort=true;loadWithOverviewMode=true}
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient(){
-            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean =
-                if (request.isForMainFrame) request.url.scheme != "https"
-                else request.url.scheme !in setOf("https", "about", "blob", "data")
+            override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean {
+                if (!request.isForMainFrame) return request.url.scheme !in setOf("https", "about", "blob", "data")
+                val uri = request.url
+                if (uri.scheme != "https") return true
+                if (uri.host == "accounts.google.com" && request.hasGesture()) {
+                    openExternal(uri.toString())
+                    return true
+                }
+                return false
+            }
             override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                 renderer?.browserVideoRegion = null
                 setDetectedVideo(false)
@@ -148,6 +262,7 @@ class MainActivity : Activity() {
             }
             override fun onPageFinished(view:WebView,url:String){
                 if(!browserHome && Uri.parse(url).scheme == "https") chrome.setUrl(url)
+                applyWebViewport()
             }
         }
         web.webChromeClient=object:WebChromeClient(){
@@ -354,6 +469,7 @@ class MainActivity : Activity() {
         } else if (!vr && page == AppPage.BROWSER && browserHome && currentFocus !is EditText) {
             renderPage()
         }
+        applyWebViewport()
     }
     private fun showVr(){
         vr=true;val token=++generation;tracker.recenter()
@@ -398,11 +514,16 @@ class MainActivity : Activity() {
         if (browser && customView != null) hideCustom()
         val browsing = browser || next == HeadsetPage.KEYBOARD
         renderer?.showBrowserPage = browsing
+        applyWebViewport()
         renderer?.steadyPicture = next != null && !browsing && projection == Projection.FLAT
         overlay?.gazeEnabled = browser
         if (browsing) overlay?.videoRegionUnavailable = false
         val layout = next?.let { HeadsetPanels.layout(it, headsetKeyset) }
-        val searchHint = (if (headsetSearchOnYouTube) "Search YouTube" else "Search Google or enter HTTPS") +
+        val searchHint = (when {
+            headsetSearchOnYouTube -> "Search YouTube"
+            headsetSearchOnBilibili -> "Search Bilibili"
+            else -> "Search Google or enter HTTPS"
+        }) +
             " · " + HeadsetPanels.keysetLabel(headsetKeyset)
         overlay?.present(layout, headsetQuery, searchHint)
     }
@@ -427,16 +548,24 @@ class MainActivity : Activity() {
         vrEvent("headset ${button.event.name}")
         when (button.event) {
             HeadsetEvent.MOVIE -> requestWebsiteVideo(true)
-            HeadsetEvent.CLOSE -> closeLiveSettings()
+            HeadsetEvent.CLOSE -> if (headsetPage == HeadsetPage.COLLECTION) showHeadsetPanel(collectionReturn)
+                else closeLiveSettings()
             HeadsetEvent.EXIT -> exitVr()
             HeadsetEvent.BROWSER -> showHeadsetPanel(HeadsetPage.BROWSER)
             HeadsetEvent.SEARCH -> {
-                val host = Uri.parse(web.url ?: "").host.orEmpty()
-                headsetSearchOnYouTube = host == "youtube.com" || host.endsWith(".youtube.com")
+                setHeadsetSearchProvider()
                 headsetQuery = ""
                 showHeadsetPanel(HeadsetPage.KEYBOARD)
             }
             HeadsetEvent.YOUTUBE -> loadInHeadset("https://m.youtube.com/")
+            HeadsetEvent.BILIBILI -> loadInHeadset("https://www.bilibili.tv/")
+            HeadsetEvent.VOICE -> startVoiceSearch(true)
+            HeadsetEvent.LIST, HeadsetEvent.COMMENTS -> {
+                if (headsetPage != HeadsetPage.COLLECTION) collectionReturn = headsetPage
+                loadCollection(button.event == HeadsetEvent.COMMENTS, 0)
+            }
+            HeadsetEvent.NEXT -> loadCollection(collectionComments, collectionIndex + 1)
+            HeadsetEvent.ITEM -> collectionItems.getOrNull(button.delta)?.second?.let(::loadInHeadset)
             HeadsetEvent.BACK -> if (customView!=null) {
                 hideCustom()
                 showHeadsetPanel(HeadsetPage.BROWSER)
@@ -475,6 +604,32 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadCollection(comments: Boolean, requestedPage: Int) {
+        if (source != Source.WEB || !vr) return
+        val token = generation
+        val url = web.url
+        showHeadsetPanel(HeadsetPage.COLLECTION)
+        web.evaluateJavascript(collectionScript) { raw ->
+            if (!vr || generation != token || web.url != url || headsetPage != HeadsetPage.COLLECTION) return@evaluateJavascript
+            val data = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
+            val array = data?.optJSONArray(if (comments) "comments" else "links")
+            val count = array?.length() ?: 0
+            collectionComments = comments
+            collectionIndex = if (requestedPage * 4 < count) requestedPage else 0
+            collectionItems = (collectionIndex * 4 until minOf(collectionIndex * 4 + 4, count)).mapNotNull { i ->
+                if (comments) array?.optString(i)?.let { it to "" }
+                else array?.optJSONObject(i)?.let { item ->
+                    val target = Uri.parse(item.optString("url"))
+                    if (target.scheme == "https" && target.host == Uri.parse(url.orEmpty()).host)
+                        item.optString("name") to target.toString()
+                    else null
+                }
+            }
+            overlay?.present(HeadsetPanels.collection(collectionItems.map { it.first }, comments,
+                (collectionIndex + 1) * 4 < count))
+        }
+    }
+
     private fun submitHeadsetSearch() {
         val query = headsetQuery.trim()
         if (query.isEmpty()) return
@@ -483,10 +638,18 @@ class MainActivity : Activity() {
             direct.scheme == "https" && !direct.host.isNullOrBlank() -> direct
             headsetSearchOnYouTube -> Uri.parse("https://m.youtube.com/results").buildUpon()
                 .appendQueryParameter("search_query", query).build()
+            headsetSearchOnBilibili -> Uri.parse("https://www.bilibili.tv/en/search-result").buildUpon()
+                .appendQueryParameter("keyword", query).build()
             else -> Uri.parse("https://www.google.com/search").buildUpon()
                 .appendQueryParameter("q", query).build()
         }
         loadInHeadset(destination.toString())
+    }
+
+    private fun setHeadsetSearchProvider() {
+        val host = Uri.parse(web.url.orEmpty()).host.orEmpty()
+        headsetSearchOnYouTube = host == "youtube.com" || host.endsWith(".youtube.com")
+        headsetSearchOnBilibili = host == "bilibili.tv" || host.endsWith(".bilibili.tv")
     }
 
     private fun loadInHeadset(url: String) {
@@ -508,8 +671,27 @@ class MainActivity : Activity() {
                         it.optDouble(3).toFloat(), it.optDouble(4).toFloat()
                     ).takeIf { region -> region.valid }
                 }
-                overlay?.videoRegionUnavailable = target.browserVideoRegion == null &&
-                    (packing != Packing.MONO || projection != Projection.FLAT)
+                if (fullscreen == null && detectedVideo &&
+                    theaterScrollAttempt != token && headsetPage == null) {
+                    theaterScrollAttempt = token
+                    web.evaluateJavascript("""
+                        (() => {
+                            const videos = [...document.querySelectorAll('video')];
+                            const video = videos.find(v => v.videoWidth && !v.paused) ||
+                                videos.find(v => v.videoWidth);
+                            video?.scrollIntoView({block:'center', inline:'center'});
+                        })()
+                    """.trimIndent(), null)
+                }
+                overlay?.videoRegionUnavailable = target.browserVideoRegion == null && detectedVideo
+                if (target.browserVideoRegion != null && resumedTheaterToken != token &&
+                    headsetPage == null && websiteStartCommand == null) {
+                    resumedTheaterToken = token
+                    val command = ++browserCommandId
+                    web.evaluateJavascript("$browserControlScript('Play if paused', $command)") { status ->
+                        showBrowserCommandResult(command, token, status, 0)
+                    }
+                }
             }
         } else {
             overlay?.videoRegionUnavailable = false
@@ -552,6 +734,7 @@ class MainActivity : Activity() {
         immersive(false)
         if (source == Source.GRID) source = sourceBeforeGrid
         renderPage()
+        applyWebViewport()
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         vrEvent("exited")
     }
@@ -585,6 +768,7 @@ class MainActivity : Activity() {
             GazeAction.RECENTER -> { tracker.recenter(); overlay?.reset(); overlay?.showMessage("Recentered") }
             GazeAction.SETTINGS -> openLiveSettings()
             GazeAction.BROWSER -> showHeadsetPanel(HeadsetPage.BROWSER)
+            GazeAction.COLLECTION -> { collectionReturn = null; loadCollection(false, 0) }
             GazeAction.BACK -> mediaCommand("-10s")
             GazeAction.PLAY_PAUSE -> mediaCommand("Play/Pause")
             GazeAction.FORWARD -> mediaCommand("+10s")
@@ -646,7 +830,18 @@ class MainActivity : Activity() {
             })(document)
         """.trimIndent(), null)
     }
-    override fun onPause(){foreground=false;if(vr)exitVr() else if(waitingForLandscape)cancelVrRequest();tracker.stop();player.pause();pauseBrowser();web.onPause();super.onPause()}
+    override fun onPause(){
+        foreground=false
+        voiceSearch.cancel()
+        tracker.stop()
+        if (!microphonePrompt) {
+            if(vr)exitVr() else if(waitingForLandscape)cancelVrRequest()
+            player.pause()
+            pauseBrowser()
+            web.onPause()
+        }
+        super.onPause()
+    }
     override fun onBackPressed(){
         when {
             vr -> exitVr()

@@ -2,12 +2,12 @@ package com.jira.vrplayer
 
 import kotlin.math.abs
 
-internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS }
+internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS, COLLECTION }
 
 internal enum class HeadsetEvent {
     MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
     SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
-    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST
+    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT
 }
 
 internal enum class HeadsetField(val title: String) {
@@ -56,9 +56,11 @@ internal object HeadsetPanels {
             HeadsetButton("Scroll down", HeadsetEvent.DOWN, -2f, -21f, 10f),
             HeadsetButton("Search", HeadsetEvent.SEARCH, 8f, -21f, 8f, primary = true),
             HeadsetButton("YouTube", HeadsetEvent.YOUTUBE, 19f, -21f, 11f),
-            HeadsetButton("VR settings", HeadsetEvent.SETTINGS, -10f, -28f, 14f),
-            HeadsetButton("Watch", HeadsetEvent.MOVIE, 6f, -28f, 13f, primary = true),
-            HeadsetButton("Exit VR", HeadsetEvent.EXIT, 20f, -28f, 10f)
+            HeadsetButton("Bilibili", HeadsetEvent.BILIBILI, -21f, -28f, 8f),
+            HeadsetButton("Lists", HeadsetEvent.LIST, -12f, -28f, 8f),
+            HeadsetButton("Settings", HeadsetEvent.SETTINGS, -2f, -28f, 10f),
+            HeadsetButton("Watch", HeadsetEvent.MOVIE, 9f, -28f, 10f, primary = true),
+            HeadsetButton("Exit VR", HeadsetEvent.EXIT, 21f, -28f, 9f)
         ))
         HeadsetPage.KEYBOARD -> {
             val keys = keyboard[keypad.coerceIn(keyboard.indices)].flatMapIndexed { row, letters ->
@@ -68,6 +70,7 @@ internal object HeadsetPanels {
                 }
             }
             HeadsetLayout(page, "HEADSET SEARCH", 0f, 0f, 52f, 36f, keys + listOf(
+                HeadsetButton("Voice", HeadsetEvent.VOICE, 19f, 14.4f, 10f, 4.7f, primary = true),
                 HeadsetButton("EN / TH", HeadsetEvent.KEYSET, -20f, -13.5f, 9f, 5.6f),
                 HeadsetButton("Space", HeadsetEvent.SPACE, -8f, -13.5f, 13f, 5.6f),
                 HeadsetButton("Delete", HeadsetEvent.DELETE, 3f, -13.5f, 8f, 5.6f),
@@ -89,6 +92,23 @@ internal object HeadsetPanels {
         HeadsetPage.PICTURE -> settings(page, "PICTURE",
             HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.FOV, HeadsetField.LOCK)
         HeadsetPage.CONTROLS -> settings(page, "HEAD CONTROLS", HeadsetField.DWELL, HeadsetField.TILT)
+        HeadsetPage.COLLECTION -> collection(emptyList(), false, false)
+    }
+
+    fun collection(items: List<String>, comments: Boolean, more: Boolean): HeadsetLayout {
+        val buttons = items.mapIndexedNotNull { index, title ->
+            if (comments) null else HeadsetButton(title, HeadsetEvent.ITEM, 17f, 11f-index*7f, 29f, delta = index)
+        }
+        val lines = if (comments) items.mapIndexed { index, line -> HeadsetReadout(line, 4f, 11f-index*8f) } else emptyList()
+        val empty = if (items.isEmpty()) listOf(HeadsetReadout(
+            if (comments) "Open comments on the website first" else "No visible items on this page", 4f, 8f)) else emptyList()
+        return HeadsetLayout(HeadsetPage.COLLECTION, if (comments) "COMMENTS" else "PLAYLIST / UP NEXT",
+            17f, 0f, 33f, 39f, buttons + listOf(
+                HeadsetButton(if (comments) "Lists" else "Comments",
+                    if (comments) HeadsetEvent.LIST else HeadsetEvent.COMMENTS, 7f, -16f, 10f),
+                HeadsetButton(if (more) "Next" else "First", HeadsetEvent.NEXT, 17f, -16f, 8f),
+                HeadsetButton("Done", HeadsetEvent.CLOSE, 27f, -16f, 9f, primary = true)
+            ), lines + empty)
     }
 
     private fun settings(page: HeadsetPage, title: String, vararg fields: HeadsetField): HeadsetLayout {

@@ -10,7 +10,7 @@
 
     const aspect = video.videoWidth / video.videoHeight;
     if (customView) {
-        if (fullscreen !== video) return null;
+        if (!fullscreen || (fullscreen !== video && !fullscreen.contains?.(video))) return null;
         const width = Math.min(1, aspect / outputAspect);
         const height = Math.min(1, outputAspect / aspect);
         return [(1 - width) / 2, (1 - height) / 2, width, height, aspect];
@@ -19,25 +19,38 @@
     const viewport = window.visualViewport;
     const rect = video.getBoundingClientRect();
     const style = getComputedStyle(video);
+    const axisAligned = value => {
+        if (value === "none") return true;
+        const match = value.match(/^matrix\(([^)]+)\)$/);
+        if (!match) return false;
+        const [a,b,c,d,x,y] = match[1].split(",").map(Number);
+        return [a,b,c,d,x,y].every(Number.isFinite) && a>0 && d>0 &&
+            Math.abs(b)<0.0001 && Math.abs(c)<0.0001;
+    };
+    const rounding = 1.5;
     if (!viewport || !rect.width || !rect.height || style.visibility !== "visible" ||
-        style.transform !== "none" || style.clipPath !== "none" ||
+        !axisAligned(style.transform) || style.clipPath !== "none" ||
         video.offsetWidth !== video.clientWidth || video.offsetHeight !== video.clientHeight ||
         style.padding !== "0px") return null;
     for (let parent = video.parentElement; parent; parent = parent.parentElement) {
         const parentStyle = getComputedStyle(parent);
-        if (parentStyle.transform !== "none" || parentStyle.clipPath !== "none") return null;
+        if (!axisAligned(parentStyle.transform) || parentStyle.clipPath !== "none") return null;
         if (parentStyle.overflowX !== "visible" || parentStyle.overflowY !== "visible") {
             const bounds = parent.getBoundingClientRect();
-            if ((parentStyle.overflowX !== "visible" && (rect.left < bounds.left || rect.right > bounds.right)) ||
-                (parentStyle.overflowY !== "visible" && (rect.top < bounds.top || rect.bottom > bounds.bottom))) return null;
+            if ((parentStyle.overflowX !== "visible" && (rect.left < bounds.left-rounding || rect.right > bounds.right+rounding)) ||
+                (parentStyle.overflowY !== "visible" && (rect.top < bounds.top-rounding || rect.bottom > bounds.bottom+rounding))) return null;
         }
     }
 
     let width = rect.width, height = rect.height;
-    if (style.objectFit === "contain" && style.objectPosition === "50% 50%") {
+    if (["contain", "scale-down", "none"].includes(style.objectFit) && style.objectPosition === "50% 50%") {
+        if (style.objectFit !== "contain") {
+            width = Math.min(width, video.videoWidth);
+            height = Math.min(height, video.videoHeight);
+        }
         width = Math.min(width, height * aspect);
         height = Math.min(height, width / aspect);
-    } else if (style.objectFit !== "fill" && Math.abs(rect.width / rect.height / aspect - 1) > .005) {
+    } else if (style.objectFit !== "fill" && Math.abs(rect.width / rect.height / aspect - 1) > .012) {
         return null;
     }
     const left = (rect.left + (rect.width - width) / 2 - viewport.offsetLeft) / viewport.width;

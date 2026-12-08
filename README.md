@@ -1,4 +1,8 @@
-# Jira VR Player — 0.1.3-alpha
+# Jira VR Player — 0.1.4-alpha
+
+The phone browser uses one toolbar while a page is open. Its menu includes **Toggle wide web view** for landscape and **Open in browser or app** for pages that require an existing account. Android chooses the installed handler. Account sessions in that handler stay separate from the app's WebView.
+
+The headset **Lists** panel shows video and playlist links or comments already available on supported YouTube and Bilibili pages. The site controls which items are loaded and whether a video is playable. **Voice search** uses Android speech recognition with microphone permission. In VR, review the recognized query before selecting **Search**.
 
 Native Android app for watching web-browser video, local videos and photos in a Cardboard-style headset. The primary path is **HTTPS browser → video → side-by-side display → head-controlled player menu**. Mono shows a normal 2D video to both eyes; it does not create stereoscopic depth.
 

@@ -60,9 +60,10 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
     }
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) { width=w; height=h; eyeAspect = (w/2f)/h.coerceAtLeast(1) }
     private fun uniform(name: String) = GL.glGetUniformLocation(program,name)
-    private fun halfSize(inputAspect: Float, zoom: Float, format: Packing): Pair<Float,Float> {
+    private fun halfSize(inputAspect: Float, zoom: Float, format: Packing, wide: Boolean): Pair<Float,Float> {
         val aspect = format.eyeAspect(inputAspect)
-        val w = min(.90f, .78f*aspect/eyeAspect.coerceAtLeast(.1f))*zoom
+        val w = min(if (wide) .98f else .90f,
+            (if (wide) .96f else .78f)*aspect/eyeAspect.coerceAtLeast(.1f))*zoom
         return w to (w*eyeAspect/aspect.coerceAtLeast(.1f))
     }
     // Coordinates at the center gaze ray in the source, for flat mono WebView hit testing.
@@ -87,7 +88,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
         val settings = profile
         val p=pose()
         val inputAspect = if (alignmentGrid) 4f/3f else region?.aspect ?: sourceAspect
-        val (w,h)=halfSize(inputAspect, settings.zoom, scenePacking)
+        val (w,h)=halfSize(inputAspect, settings.zoom, scenePacking, !alignmentGrid && !showBrowserPage)
         GL.glUniform2f(uniform("uHalf"),w,h); GL.glUniform1f(uniform("uAspect"),eyeAspect)
         GL.glUniform2f(uniform("uPose"),p.yaw,p.pitch)
         GL.glUniform1i(uniform("uFollow"),if(alignmentGrid || steadyPicture || settings.headLocked && !showBrowserPage)1 else 0)

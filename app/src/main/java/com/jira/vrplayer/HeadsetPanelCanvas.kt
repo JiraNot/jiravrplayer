@@ -36,7 +36,20 @@ internal class HeadsetPanelCanvas {
                 2.2f*unit, if (query.isEmpty()) AppColors.muted else AppColors.text, Paint.Align.LEFT)
         }
         for (row in layout.readouts) {
-            val field = row.key ?: continue
+            val field = row.key
+            if (field == null) {
+                val font = 1.65f*unit
+                paint.textSize = font
+                val split = paint.breakText(row.text, true, 27f*unit, null)
+                label(canvas, row.text.take(split), px(row.x), py(row.y), font, AppColors.text, Paint.Align.LEFT)
+                if (split < row.text.length) {
+                    val tail = row.text.drop(split).trimStart()
+                    val length = paint.breakText(tail, true, 26f*unit, null)
+                    label(canvas, tail.take(length) + if (length < tail.length) "…" else "",
+                        px(row.x), py(row.y-2.4f), font, AppColors.muted, Paint.Align.LEFT)
+                }
+                continue
+            }
             label(canvas, row.text, px(row.x), py(row.y + .6f), 1.65f*unit, AppColors.text, Paint.Align.LEFT)
             label(canvas, value(field), px(row.x), py(row.y - 2.05f), 1.95f*unit, AppColors.accent, Paint.Align.LEFT)
         }
@@ -55,7 +68,10 @@ internal class HeadsetPanelCanvas {
             round(canvas, color, unit)
             val text = if (button.event == HeadsetEvent.KEYSET) searchHint.substringAfter(" · ") else button.text
             val font = if (button.event == HeadsetEvent.ADJUST) 3.2f else if (button.width < 6f) 2.1f else 1.95f
-            label(canvas, text, cx, cy + .65f*unit, font*unit,
+            paint.textSize = font*unit
+            val length = paint.breakText(text, true, (button.width-1.5f)*unit, null)
+            val caption = if (length < text.length) text.take((length-1).coerceAtLeast(0))+"…" else text
+            label(canvas, caption, cx, cy + .65f*unit, font*unit,
                 if (focused) AppColors.onAccent else AppColors.text, Paint.Align.CENTER)
             if (focused && progress > 0f) {
                 val x0 = cx - hw + .48f*unit
