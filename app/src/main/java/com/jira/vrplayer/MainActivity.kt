@@ -514,7 +514,7 @@ class MainActivity : Activity() {
         layer.addView(overlay,fill())
         overlay?.pointerIcon = hiddenPointer
         gl?.pointerIcon = hiddenPointer
-        layer.setOnClickListener{scheduleRecenter()}
+        layer.setOnClickListener { if (overlay?.returnToGaze() != true) scheduleRecenter() }
         val initialPanel = startingPanel ?: if (websiteStartCommand == null && settings.websiteGaze && source==Source.WEB && customView==null)
             HeadsetPage.BROWSER else null
         startingPanel = null
@@ -559,7 +559,14 @@ class MainActivity : Activity() {
                     web.evaluateJavascript("window.scrollBy(0,$amount)", null)
                 }
             }
-            MotionEvent.ACTION_BUTTON_RELEASE -> if (event.actionButton == MotionEvent.BUTTON_SECONDARY) hud.toggleControls()
+            MotionEvent.ACTION_BUTTON_RELEASE -> when (event.actionButton) {
+                MotionEvent.BUTTON_SECONDARY -> {
+                    hud.moveMouse(event)
+                    hud.toggleControls()
+                }
+                MotionEvent.BUTTON_TERTIARY -> hud.returnToGaze()
+                else -> Unit
+            }
             else -> return false
         }
         return true

@@ -59,7 +59,8 @@ internal class GazeOverlay(
     private var dockGestureArmed = true
     private var mousePoint: Pair<Float, Float>? = null
     private val windowPosition = IntArray(2)
-    private var mouseUntil = 0L
+    private var mouseMode = false
+    private var pointerVisibleUntil = 0L
     var gazeEnabled = false
     var videoRegionUnavailable = false
     private var message = when {
@@ -111,8 +112,29 @@ internal class GazeOverlay(
         val x = event.x - windowPosition[0]
         val y = event.y - windowPosition[1]
         mousePoint = (x / width - .5f) to (y / height - .5f)
-        mouseUntil = SystemClock.uptimeMillis() + 5000L
-        clearBrowserDwell()
+        val now = SystemClock.uptimeMillis()
+        pointerVisibleUntil = now + 5000L
+        if (!mouseMode) {
+            mouseMode = true
+            panelDwell.reset(null, now)
+            rearmBrowserPage()
+            showMessage("Mouse active · Middle-click to switch to gaze")
+        }
+    }
+
+    fun returnToGaze(): Boolean {
+        if (!mouseMode) return false
+        mouseMode = false
+        mousePoint = null
+        val now = SystemClock.uptimeMillis()
+        menu.reset(now)
+        panelDwell.reset(panel?.buttons?.firstOrNull { it.hit(pose()) }, now)
+        dockGestureArmed = false
+        dockGestureAt = 0L
+        rearmBrowserPage()
+        blockedUntil = now + 700L
+        showMessage("Gaze active")
+        return true
     }
 
     fun toggleControls() {
@@ -209,7 +231,7 @@ internal class GazeOverlay(
     private fun update(pose: Pose, now: Long) {
         if (now < blockedUntil) return
         val currentPanel = panel
-        val usingMouse = now < mouseUntil
+        val usingMouse = mouseMode
         if (currentPanel != null) {
             if (currentPanel.page == HeadsetPage.BROWSER) updateDock(
                 if (usingMouse && dockVisible) mousePose(pose) ?: pose else pose, currentPanel, now
@@ -311,12 +333,12 @@ internal class GazeOverlay(
                 val y = cy + (p.pitch - anchor.pitch) * unit
                 drawMenu(canvas, x, y, unit, now)
             }
-            val pointing = if (now < mouseUntil) mousePose(p) else null
+            val pointing = if (mouseMode && now < pointerVisibleUntil) mousePose(p) else null
             val aim = pointing ?: p
             val shift = if (usingBrowser && (!dockVisible || currentPanel?.covers(aim) != true)) pageShift else panelShift
-            val showCursor = pointing != null || anchor != null ||
+            val showCursor = pointing != null || !mouseMode && (anchor != null ||
                 currentPanel != null && (!usingBrowser || dockVisible && currentPanel.covers(aim)) ||
-                gazeEnabled && !browserNeedsMotion && stableUv != null && !clicked
+                gazeEnabled && !browserNeedsMotion && stableUv != null && !clicked)
             if (showCursor) {
                 val dx = if (usingBrowser) aim.yaw else if (pointing != null) aim.yaw-p.yaw else 0f
                 val dy = if (usingBrowser) aim.pitch else if (pointing != null) aim.pitch-p.pitch else 0f
