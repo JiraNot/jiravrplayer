@@ -1,4 +1,4 @@
-# Jira VR Player — 0.1.4-alpha
+# Jira VR Player — 0.1.5-alpha
 
 The phone browser uses one toolbar while a page is open. Its menu includes **Toggle wide web view** for landscape and **Open in browser or app** for pages that require an existing account. Android chooses the installed handler. Account sessions in that handler stay separate from the app's WebView.
 

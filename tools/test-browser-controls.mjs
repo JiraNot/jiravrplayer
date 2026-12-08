@@ -111,6 +111,16 @@ test('inline stereo crop uses the intrinsic video inside a letterboxed element',
   assert.deepEqual(browserRegion(), [0.125, 0.3177083333333333, 0.75, 0.28125, 32 / 9]);
 });
 
+test('accepts letterboxing clipped by a streaming player when the picture still fits', () => {
+  const parent = {
+    style: { transform: 'none', clipPath: 'none', overflowX: 'hidden', overflowY: 'hidden' },
+    getBoundingClientRect: () => ({ left: 100, top: 185, right: 700, bottom: 365 })
+  };
+  assert.deepEqual(browserRegion({
+    rect: { left: 100, top: 100, right: 700, bottom: 450, width: 600, height: 350 }, parent
+  }), [0.125, 0.3177083333333333, 0.75, 0.28125, 32 / 9]);
+});
+
 test('native fullscreen stereo excludes virtual display letterboxing', () => {
   assert.deepEqual(browserRegion({ fullscreen: true }), [0, .25, 1, .5, 32 / 9]);
   assert.equal(browserRegion({ fullscreen: true, wrapper: true }), null);

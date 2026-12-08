@@ -32,16 +32,6 @@
         !axisAligned(style.transform) || style.clipPath !== "none" ||
         video.offsetWidth !== video.clientWidth || video.offsetHeight !== video.clientHeight ||
         style.padding !== "0px") return null;
-    for (let parent = video.parentElement; parent; parent = parent.parentElement) {
-        const parentStyle = getComputedStyle(parent);
-        if (!axisAligned(parentStyle.transform) || parentStyle.clipPath !== "none") return null;
-        if (parentStyle.overflowX !== "visible" || parentStyle.overflowY !== "visible") {
-            const bounds = parent.getBoundingClientRect();
-            if ((parentStyle.overflowX !== "visible" && (rect.left < bounds.left-rounding || rect.right > bounds.right+rounding)) ||
-                (parentStyle.overflowY !== "visible" && (rect.top < bounds.top-rounding || rect.bottom > bounds.bottom+rounding))) return null;
-        }
-    }
-
     let width = rect.width, height = rect.height;
     if (["contain", "scale-down", "none"].includes(style.objectFit) && style.objectPosition === "50% 50%") {
         if (style.objectFit !== "contain") {
@@ -53,8 +43,21 @@
     } else if (style.objectFit !== "fill" && Math.abs(rect.width / rect.height / aspect - 1) > .012) {
         return null;
     }
-    const left = (rect.left + (rect.width - width) / 2 - viewport.offsetLeft) / viewport.width;
-    const top = (rect.top + (rect.height - height) / 2 - viewport.offsetTop) / viewport.height;
+    const imageLeft = rect.left + (rect.width - width) / 2;
+    const imageTop = rect.top + (rect.height - height) / 2;
+    for (let parent = video.parentElement; parent; parent = parent.parentElement) {
+        const parentStyle = getComputedStyle(parent);
+        if (!axisAligned(parentStyle.transform) || parentStyle.clipPath !== "none") return null;
+        if (parentStyle.overflowX !== "visible" || parentStyle.overflowY !== "visible") {
+            const bounds = parent.getBoundingClientRect();
+            if ((parentStyle.overflowX !== "visible" &&
+                 (imageLeft < bounds.left-rounding || imageLeft+width > bounds.right+rounding)) ||
+                (parentStyle.overflowY !== "visible" &&
+                 (imageTop < bounds.top-rounding || imageTop+height > bounds.bottom+rounding))) return null;
+        }
+    }
+    const left = (imageLeft - viewport.offsetLeft) / viewport.width;
+    const top = (imageTop - viewport.offsetTop) / viewport.height;
     width /= viewport.width;
     height /= viewport.height;
     if (left < -.001 || top < -.001 || left + width > 1.001 || top + height > 1.001) return null;

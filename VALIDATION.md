@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.5-alpha
+
+The Bilibili crop regression checks the visible image after letterboxing. The debug build and 14 JavaScript tests passed, and the build installed on the S23 Ultra. The Bilibili page under test showed an app-only prompt and stopped after a short preview, so continued playback on that page could not be verified.
+
 ## 0.1.4-alpha
 
 Version code 5. Windows debug build, Kotlin tests, Android lint and the 13 browser tests passed. The signed debug APK installed over the previous version on the S23 Ultra. A public YouTube video entered Watch in VR and decoded frames. The website's authentication session belongs to whichever browser or app handles the external link. Provider account sign-in, a complete spoken query, and Bilibili content parity were not part of these checks.
