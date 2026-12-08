@@ -94,6 +94,9 @@ class MainActivity : Activity() {
     private var wideWebView = true
     private var resumedTheaterToken = -1
     private var collectionReturn: HeadsetPage? = null
+    private var missingVideoRegionSince = 0L
+    private var playbackHelpTitle = ""
+    private var playbackHelpDetail = ""
     private var collectionComments = false
     private var collectionIndex = 0
     private var collectionItems = emptyList<Pair<String, String>>()
@@ -122,6 +125,12 @@ class MainActivity : Activity() {
                         val state = result?.let { runCatching { JSONObject(it) }.getOrNull() }
                         setDetectedVideo(state != null)
                         overlay?.setPlayback(state?.optDouble("time") ?: 0.0, state?.optDouble("duration") ?: 0.0)
+                        if (vr && headsetPage == null) when (state?.optString("issue")) {
+                            "app-required" -> showPlaybackHelp("This site is asking you to open its app",
+                                "The web player is paused. Continue in the provider app.")
+                            "media-error" -> showPlaybackHelp("The website could not play this video",
+                                "Check the website player or open it outside VR.")
+                        }
                     }
                 }
             }
@@ -447,7 +456,7 @@ class MainActivity : Activity() {
                 page != AppPage.BROWSER) return@evaluateJavascript
             if (result == "\"no-video\"" && customView == null) {
                 if (!alreadyInVr) startBrowserInHeadset()
-                else toast("No accessible video on this page. Start the site's player.")
+                else showPlaybackHelp("No video available to VR", "Open the website to check or start its player.")
                 return@evaluateJavascript
             }
             if (alreadyInVr) {
@@ -574,6 +583,7 @@ class MainActivity : Activity() {
     private fun showHeadsetPanel(next: HeadsetPage?) {
         val previous = headsetPage
         headsetPage = next
+        missingVideoRegionSince = 0L
         val browser = next == HeadsetPage.BROWSER
         if (browser && customView != null) hideCustom()
         val browsing = browser || next == HeadsetPage.KEYBOARD
@@ -582,7 +592,10 @@ class MainActivity : Activity() {
         renderer?.steadyPicture = next != null && !browsing && projection == Projection.FLAT
         overlay?.gazeEnabled = browser && browserClicksArmed
         if (browsing) overlay?.videoRegionUnavailable = false
-        val layout = next?.let { HeadsetPanels.layout(it, headsetKeyset) }?.let { panel ->
+        val layout = next?.let {
+            if (it == HeadsetPage.PLAYBACK_HELP) HeadsetPanels.playbackHelp(playbackHelpTitle, playbackHelpDetail)
+            else HeadsetPanels.layout(it, headsetKeyset)
+        }?.let { panel ->
             val host = Uri.parse(web.url.orEmpty()).host.orEmpty()
             val hasLists = host == "youtube.com" || host.endsWith(".youtube.com") ||
                 host == "bilibili.tv" || host.endsWith(".bilibili.tv") ||
@@ -607,6 +620,15 @@ class MainActivity : Activity() {
             " · " + HeadsetPanels.keysetLabel(headsetKeyset)
         overlay?.present(layout, headsetQuery, searchHint)
         if (browser && previous != next) overlay?.showMessage("Tilt up, down or sideways · Mouse right-click")
+    }
+
+    private fun showPlaybackHelp(title: String, detail: String) {
+        if (!vr || source != Source.WEB || headsetPage == HeadsetPage.PLAYBACK_HELP) return
+        playbackHelpTitle = title
+        playbackHelpDetail = detail
+        browserCommandId++
+        showHeadsetPanel(HeadsetPage.PLAYBACK_HELP)
+        vrEvent("playback help")
     }
 
     private fun openLiveSettings() {
@@ -641,6 +663,11 @@ class MainActivity : Activity() {
             HeadsetEvent.YOUTUBE -> loadInHeadset("https://m.youtube.com/")
             HeadsetEvent.BILIBILI -> loadInHeadset("https://www.bilibili.tv/")
             HeadsetEvent.VOICE -> startVoiceSearch(true)
+            HeadsetEvent.OPEN_EXTERNAL -> {
+                val url = web.url.orEmpty()
+                exitVr()
+                openExternal(url)
+            }
             HeadsetEvent.RECENTER -> scheduleRecenter()
             HeadsetEvent.WEB_CLICK -> {
                 browserClicksArmed = !browserClicksArmed
@@ -802,7 +829,16 @@ class MainActivity : Activity() {
                         })()
                     """.trimIndent(), null)
                 }
-                overlay?.videoRegionUnavailable = target.browserVideoRegion == null && detectedVideo
+                val missing = target.browserVideoRegion == null && detectedVideo && !target.alignmentGrid
+                overlay?.videoRegionUnavailable = missing && headsetPage == null
+                if (missing && headsetPage == null) {
+                    val now = SystemClock.uptimeMillis()
+                    if (missingVideoRegionSince == 0L) missingVideoRegionSince = now
+                    if (now - missingVideoRegionSince >= 5000L) {
+                        showPlaybackHelp("The video frame is outside the VR view",
+                            "Try the website's fullscreen button before watching in VR.")
+                    }
+                } else missingVideoRegionSince = 0L
                 if (target.browserVideoRegion != null && resumedTheaterToken != token &&
                     headsetPage == null && websiteStartCommand == null) {
                     resumedTheaterToken = token
@@ -938,14 +974,18 @@ class MainActivity : Activity() {
             "\"playing\"","\"paused\"" -> vrEvent("browser result $result")
             "\"seeked\"" -> { vrEvent("browser result seeked"); overlay?.showMessage("Seeked") }
             "\"blocked\"" -> {
-                showHeadsetPanel(HeadsetPage.BROWSER)
-                overlay?.showMessage("Look at Play on the website")
+                showPlaybackHelp("The site requires its Play button", "Return to the website and press Play there.")
             }
-            "\"no-video\"" -> overlay?.showMessage("No accessible HTML5 video")
+            "\"no-video\"" -> showPlaybackHelp("No video available to VR", "Open the website to check or start its player.")
             "\"pending\"" -> {
-                if(attempt>=20){overlay?.showMessage("Video did not start; check the website");return}
+                if(attempt>=20){
+                    showPlaybackHelp("Video did not start", "Check the website player or open it outside VR.")
+                    return
+                }
                 root.postDelayed({ pollBrowserCommand(commandId, vrGeneration, attempt + 1) }, 150L)
             }
+            "\"failed\"" -> showPlaybackHelp("The website could not play this video",
+                "Check the website player or open it outside VR.")
             else -> overlay?.showMessage("The website could not complete that command")
         }
     }

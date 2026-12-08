@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.11-alpha
+
+Build, Kotlin tests, lint and 15 browser tests passed. On the S23 Ultra, the Bilibili mobile page prompted the user to open the provider app. The VR help panel displayed that reason. Back to web returned to VR Browser, and Open app / browser exited VR and opened the same page in the installed Bilibili app.
+
 ## 0.1.9-alpha
 
 Build, Kotlin tests, lint and 14 JavaScript tests passed. Installed on the S23 Ultra and observed the app's arrow in both eyes together with successful web-click events. The Android cursor is suppressed in VR and the normal pointer resolver is restored on exit.

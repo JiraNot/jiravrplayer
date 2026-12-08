@@ -26,6 +26,19 @@
     return {
         paused: video.paused || video.ended,
         time: Number.isFinite(video.currentTime) ? video.currentTime : 0,
-        duration: Number.isFinite(video.duration) ? video.duration : 0
+        duration: Number.isFinite(video.duration) ? video.duration : 0,
+        issue: video.error ? "media-error" : pausedForProvider(video) ? "app-required" : null
     };
+
+    function pausedForProvider(video) {
+        if (!video.paused && !video.ended) return false;
+        const host = document.location?.hostname || "";
+        if (!/(^|\.)bilibili\.tv$/.test(host) && !/(^|\.)youtube\.com$/.test(host)) return false;
+        return [...document.querySelectorAll("button,a,[role=button]")].some(element => {
+            const label = (element.innerText || "").trim();
+            const rect = element.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return false;
+            return /^(?:รับชมใน\s*BiliBili|Watch in (?:the )?BiliBili(?: app)?|Watch (?:this video )?(?:on|in) YouTube)$/i.test(label);
+        });
+    }
 })()

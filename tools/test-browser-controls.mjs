@@ -47,6 +47,23 @@ test('detection recognizes a ready website video before it starts playing', () =
   assert.equal(result.paused, true);
   assert.equal(result.duration, 100);
 });
+test('only a visible provider prompt on a paused player reports an app handoff', () => {
+  const v = video({ readyState: 1 });
+  const prompt = { innerText: 'Watch in BiliBili', getBoundingClientRect: () => ({ width: 80, height: 30 }) };
+  const document = {
+    location: { hostname: 'www.bilibili.tv' },
+    querySelectorAll: selector => selector === 'video' ? [v] : selector === 'iframe' ? [] : [prompt]
+  };
+  const inspect = () => vm.runInNewContext(videoStatus, { document }).issue;
+  assert.equal(inspect(), 'app-required');
+  v.paused = false;
+  assert.equal(inspect(), null);
+  v.paused = true;
+  prompt.getBoundingClientRect = () => ({ width: 0, height: 0 });
+  assert.equal(inspect(), null);
+  v.error = { code: 4 };
+  assert.equal(inspect(), 'media-error');
+});
 test('pause stops the playing video before a larger paused video', () => {
   const playing = video({ paused: false });
   const paused = video({ clientWidth: 1920, clientHeight: 1080 });

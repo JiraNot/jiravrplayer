@@ -2,12 +2,13 @@ package com.jira.vrplayer
 
 import kotlin.math.abs
 
-internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS, COLLECTION }
+internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS, COLLECTION, PLAYBACK_HELP }
 
 internal enum class HeadsetEvent {
     MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
     SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
-    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK, TEST_EYE
+    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK, TEST_EYE,
+    OPEN_EXTERNAL
 }
 
 internal enum class HeadsetField(val title: String) {
@@ -96,7 +97,17 @@ internal object HeadsetPanels {
             HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.ZOOM, HeadsetField.FOV)
         HeadsetPage.CONTROLS -> settings(page, "HEAD CONTROLS", HeadsetField.DWELL, HeadsetField.TILT)
         HeadsetPage.COLLECTION -> collection(emptyList(), false, false)
+        HeadsetPage.PLAYBACK_HELP -> playbackHelp("Video unavailable", "Open the page to check its player.")
     }
+
+    fun playbackHelp(title: String, detail: String) = HeadsetLayout(
+        HeadsetPage.PLAYBACK_HELP, "PLAYBACK", 0f, 0f, 54f, 23f,
+        listOf(
+            HeadsetButton("Back to web", HeadsetEvent.BROWSER, -13f, -6f, 21f, primary = true),
+            HeadsetButton("Open app / browser", HeadsetEvent.OPEN_EXTERNAL, 12f, -6f, 25f)
+        ),
+        listOf(HeadsetReadout(title, -24f, 3f), HeadsetReadout(detail, -24f, -.6f))
+    )
 
     fun collection(items: List<String>, comments: Boolean, more: Boolean): HeadsetLayout {
         val buttons = items.mapIndexedNotNull { index, title ->

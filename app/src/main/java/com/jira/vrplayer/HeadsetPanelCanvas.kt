@@ -40,11 +40,12 @@ internal class HeadsetPanelCanvas {
             if (field == null) {
                 val font = 1.65f*unit
                 paint.textSize = font
-                val split = paint.breakText(row.text, true, 27f*unit, null)
+                val available = if (layout.page == HeadsetPage.PLAYBACK_HELP) 47f else 27f
+                val split = paint.breakText(row.text, true, available*unit, null)
                 label(canvas, row.text.take(split), px(row.x), py(row.y), font, AppColors.text, Paint.Align.LEFT)
                 if (split < row.text.length) {
                     val tail = row.text.drop(split).trimStart()
-                    val length = paint.breakText(tail, true, 26f*unit, null)
+                    val length = paint.breakText(tail, true, (available-1f)*unit, null)
                     label(canvas, tail.take(length) + if (length < tail.length) "…" else "",
                         px(row.x), py(row.y-2.4f), font, AppColors.muted, Paint.Align.LEFT)
                 }

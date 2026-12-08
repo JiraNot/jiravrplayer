@@ -1,4 +1,6 @@
-# Jira VR Player — 0.1.10-alpha
+# Jira VR Player — 0.1.11-alpha
+
+When a website blocks playback, reports a media error, asks to use its app, or cannot supply a usable video frame, the theater offers **Back to web** and **Open app / browser**. Provider prompts are shown only when identified in the page.
 
 Bilibili.tv opens in its desktop layout by default. **Switch Bilibili site layout** in the browser menu reloads the page in the site's mobile or desktop layout. If the site shows a cookie dialog, handle it in the browser before entering the theater.
 
