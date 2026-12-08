@@ -85,7 +85,8 @@ internal class PlayerChrome(
     onVr: () -> Unit,
     private val onVoice: () -> Unit,
     onExternal: () -> Unit,
-    onWideView: () -> Boolean
+    onWideView: () -> Boolean,
+    onBilibiliSite: () -> Unit
 ) {
     val root = FrameLayout(context).apply { setBackgroundColor(AppColors.background) }
     val normal = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -142,6 +143,9 @@ internal class PlayerChrome(
                 menu.add("VR settings").setOnMenuItemClickListener { onPage(AppPage.SETTINGS); true }
                 menu.add("Open in browser or app").setOnMenuItemClickListener { onExternal(); true }
                 menu.add("Toggle wide web view").setOnMenuItemClickListener { onWideView(); true }
+                if (Uri.parse(url).host?.let { it == "bilibili.tv" || it.endsWith(".bilibili.tv") } == true) {
+                    menu.add("Switch Bilibili site layout").setOnMenuItemClickListener { onBilibiliSite(); true }
+                }
                 show()
             }
         }

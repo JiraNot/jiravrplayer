@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private val content get() = chrome.content
     private lateinit var browserRoot: FrameLayout
     private lateinit var web: WebView
+    private lateinit var mobileAgent: String
+    private var desktopBilibili = true
     private lateinit var player: ExoPlayer
     private lateinit var playerView: PlayerView
     private lateinit var photo: ImageView
@@ -131,7 +133,7 @@ class MainActivity : Activity() {
         settings = settingsStore.load()
         wideWebView = getPreferences(MODE_PRIVATE).getBoolean("wideWebView", true)
         chrome = PlayerChrome(this, ::showPage, ::browserBack, ::showBrowserHome, ::navigate,
-            ::onVrButton, { startVoiceSearch(false) }, ::openExternal, ::toggleWideWebView)
+            ::onVrButton, { startVoiceSearch(false) }, ::openExternal, ::toggleWideWebView, ::toggleBilibiliSite)
         setContentView(root)
         browserRoot=FrameLayout(this);web=WebView(this);browserRoot.addView(web,fill())
         configureWeb()
@@ -241,6 +243,8 @@ class MainActivity : Activity() {
     }
     private fun detach(v:View){(v.parent as? ViewGroup)?.removeView(v)}
     private fun configureWeb(){
+        mobileAgent = web.settings.userAgentString
+        desktopBilibili = getPreferences(MODE_PRIVATE).getBoolean("desktopBilibili", true)
         web.settings.apply{javaScriptEnabled=true;domStorageEnabled=true;mediaPlaybackRequiresUserGesture=true;allowFileAccess=false;allowContentAccess=false;mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW;setSupportMultipleWindows(false);useWideViewPort=true;loadWithOverviewMode=true}
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient(){
@@ -248,6 +252,10 @@ class MainActivity : Activity() {
                 if (!request.isForMainFrame) return request.url.scheme !in setOf("https", "about", "blob", "data")
                 val uri = request.url
                 if (uri.scheme != "https") return true
+                if (updateBrowserAgent(uri)) {
+                    view.loadUrl(uri.toString())
+                    return true
+                }
                 if (uri.host == "accounts.google.com" && request.hasGesture()) {
                     openExternal(uri.toString())
                     return true
@@ -364,7 +372,7 @@ class MainActivity : Activity() {
         browserHome = false
         chrome.setUrl(uri.toString())
         select(Source.WEB)
-        web.loadUrl(uri.toString())
+        loadWebPage(uri)
     }
     private fun pick(type:String,request:Int){startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{addCategory(Intent.CATEGORY_OPENABLE);setType(type)},request)}
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){
@@ -655,8 +663,33 @@ class MainActivity : Activity() {
     private fun loadInHeadset(url: String) {
         hideCustom()
         chrome.setUrl(url)
-        web.loadUrl(url)
+        loadWebPage(Uri.parse(url))
         showHeadsetPanel(HeadsetPage.BROWSER)
+    }
+
+    private fun loadWebPage(uri: Uri) {
+        updateBrowserAgent(uri)
+        web.loadUrl(uri.toString())
+    }
+
+    private fun updateBrowserAgent(uri: Uri): Boolean {
+        val host = uri.host.orEmpty()
+        val browser = Regex("Chrome/[0-9.]+").find(mobileAgent)?.value
+        val agent = if (desktopBilibili && (host == "bilibili.tv" || host.endsWith(".bilibili.tv")) && browser != null) {
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) $browser Safari/537.36"
+        } else mobileAgent
+        if (web.settings.userAgentString == agent) return false
+        web.settings.userAgentString = agent
+        return true
+    }
+
+    private fun toggleBilibiliSite() {
+        desktopBilibili = !desktopBilibili
+        getPreferences(MODE_PRIVATE).edit().putBoolean("desktopBilibili", desktopBilibili).apply()
+        web.url?.let { url ->
+            if (updateBrowserAgent(Uri.parse(url))) web.reload()
+        }
+        toast(if (desktopBilibili) "Bilibili desktop site" else "Bilibili mobile site")
     }
     private fun refreshBrowserRegion(target: VrRenderer, token: Int) {
         if (!vr || generation != token) return

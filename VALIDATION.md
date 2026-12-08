@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.6-alpha
+
+The same Bilibili.tv page that stopped after a short mobile preview played with the desktop layout on the S23 Ultra. Watch in VR showed the video in both eyes. At 18.49 seconds the WebView reported active playback, 456 decoded frames and decoded audio. Tested on this page only. Windows build, Kotlin tests, Android lint and 14 JavaScript tests passed.
+
 ## 0.1.5-alpha
 
 The Bilibili crop regression checks the visible image after letterboxing. The debug build and 14 JavaScript tests passed, and the build installed on the S23 Ultra. The Bilibili page under test showed an app-only prompt and stopped after a short preview, so continued playback on that page could not be verified.

@@ -1,4 +1,6 @@
-# Jira VR Player — 0.1.5-alpha
+# Jira VR Player — 0.1.6-alpha
+
+Bilibili.tv opens in its desktop layout by default. **Switch Bilibili site layout** in the browser menu reloads the page in the site's mobile or desktop layout. If the site shows a cookie dialog, handle it in the browser before entering the theater.
 
 The phone browser uses one toolbar while a page is open. Its menu includes **Toggle wide web view** for landscape and **Open in browser or app** for pages that require an existing account. Android chooses the installed handler. Account sessions in that handler stay separate from the app's WebView.
 
