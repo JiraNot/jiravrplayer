@@ -4,7 +4,7 @@ Native Android app for watching web-browser video, local videos and photos in a 
 
 Repository: [JiraNot/jiravrplayer](https://github.com/JiraNot/jiravrplayer)
 
-See [VALIDATION.md](VALIDATION.md) for the Windows build, regression tests and Galaxy S23 Ultra playback results. Headset optics and physical gaze selection still need a headset session.
+See [VALIDATION.md](VALIDATION.md) for the Windows build, regression tests, and Galaxy S23 Ultra results. The headset check covered head-menu opening and gaze Play/Pause. Lens calibration and the other headset controls still need verification.
 
 ## Build requirements
 
@@ -153,7 +153,7 @@ Kotlin sources are under `app/src/main/java/com/jira/vrplayer/`. Kotlin regressi
 
 ## Device checks still required
 
-1. Wear the headset and check sensor direction, recentering while seated and lying down, drift and every gaze control. Return to neutral to confirm cancellation.
+1. Check sensor directions, drift, seek and exit via gaze. Return to neutral to confirm cancellation through the headset.
 2. Check panorama seams and lens comfort through the viewer. Evaluate audio listening, long playback, thermals and dropped frames.
 3. Exercise supported Web gaze targets and browser gesture rejection on more sites.
 

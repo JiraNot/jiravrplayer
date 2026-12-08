@@ -31,12 +31,13 @@ The starting APK rendered the public Big Buck Bunny HTML5 sample into both eyes 
 | Repeated VR entry and exit | Frames and decoded audio bytes advanced through the controlled cases, and browser playback remained active after exiting VR. |
 | Home and return | Backgrounding from VR returned the browser to its ordinary view with the video paused. Tapping Play resumed playback, and VR could be opened again. |
 | Screen sleep and wake | The video paused at its current position. After the handset owner unlocked the phone, the video resumed when asked to play, and VR rendered it again. |
+| Physical headset | The handset owner confirmed the head gesture opened the menu and gaze dwell controlled Play/Pause. WebView telemetry independently recorded a playing → paused → playing sequence. The owner reported normal behavior when asked to check Recenter seated and lying down. Neutral menu cancellation was checked by unit tests. |
 | Android file picker | The Full SBS MP4 played. Touch seek and pause/play worked in the ordinary player. VR rendered the expected left and right labels. |
 | Photos | A normal image opened. An equirectangular test image rendered in VR360 from the front at recenter. |
 | Direct HTTPS | The public Big Buck Bunny MP4 played in Media3 and in WebView. Flat Mono VR duplicated the WebView image into both eyes. |
 | Malformed video file | The player showed a container error and remained responsive. The next HTTPS MP4 played without relaunching the app. |
 
-The app-filtered logcat recorded the expected Media3 parser error for the malformed test file and no fatal exception during the device session. Audio observations measure decoding. Listening comfort, background/foreground behavior across other Android versions, and headset-only controls remain separate checks. No device address, pairing code, or signing key is committed.
+The app-filtered logcat recorded the expected Media3 parser error for the malformed test file and no fatal exception during the device session. Audio observations measure decoding. Listening comfort, behavior on other Android versions and further headset controls remain separate checks. No device address, pairing code, or signing key is committed.
 
 ## Remaining lint warnings
 

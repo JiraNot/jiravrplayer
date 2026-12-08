@@ -5,7 +5,7 @@ Jira VR Player 0.1.2-alpha
 Build APK, Kotlin Unit Test 12 กรณี, JavaScript Test 9 กรณี และ Android Lint ผ่านแล้ว
 ตรวจลายเซ็น APK แล้ว ดูรายละเอียดและคำเตือน Lint ใน VALIDATION.md
 ทดสอบติดตั้งจาก Windows และเล่นวิดีโอผ่าน WebView บน Galaxy S23 Ultra แล้ว
-การสวมแว่นและเลือกคำสั่งด้วยการมองค้างยังต้องทดสอบกับแว่นจริง
+ทดสอบสวมแว่นจริง เปิดเมนูด้วยศีรษะ และใช้การมองค้างสั่ง Play/Pause แล้ว
 
 Build บน Windows
 1. ติดตั้ง Android Studio, JDK 17 หรือ 21, Android SDK Platform 35 และ Build Tools 35.0.0
