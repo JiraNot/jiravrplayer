@@ -1,0 +1,55 @@
+Jira VR Player 0.1.1-alpha
+โปรเจกต์: https://github.com/JiraNot/jiravrplayer
+
+สถานะ
+Build APK, Kotlin Unit Test 9 กรณี, JavaScript Test 6 กรณี และ Android Lint ผ่านแล้ว
+ตรวจลายเซ็น APK แล้ว ดูรายละเอียดและคำเตือน Lint ใน VALIDATION.md
+ยังไม่ได้ทดสอบเล่นบนมือถือ/แว่นจริง และยังไม่ได้รันสคริปต์บน Windows
+
+Build บน Windows
+1. ติดตั้ง Android Studio, JDK 17 หรือ 21, Android SDK Platform 35 และ Build Tools 35.0.0
+2. เปิดโฟลเดอร์โปรเจกต์ใน PowerShell แล้วรัน
+   .\gradlew.bat :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+   หรือใช้ตัวช่วยตรวจหา JDK/SDK และ Build พร้อม Unit Test:
+   powershell -ExecutionPolicy Bypass -File .\build-windows.ps1
+3. หาก Build สำเร็จ APK อยู่ที่ app\build\outputs\apk\debug\app-debug.apk
+   มี Gradle Wrapper 8.9 พร้อมตรวจ SHA-256 ในโปรเจกต์แล้ว ไม่ต้องลง Gradle แยก
+   Build ครั้งแรกต้องใช้อินเทอร์เน็ตดาวน์โหลดเครื่องมือและ Dependencies
+4. ทดสอบคำสั่งวิดีโอในเว็บเพิ่มเติมด้วย Node.js 22:
+   node --test tools/test-browser-controls.mjs
+
+Build ผ่าน GitHub
+เปิด https://github.com/JiraNot/jiravrplayer/actions/workflows/android.yml
+เลือก Run workflow แล้วรอให้สำเร็จ จึงดาวน์โหลด Artifact ชื่อ JiraVRPlayer-debug
+แตก ZIP เพื่อรับ app-debug.apk
+
+ติดตั้งผ่าน Wi-Fi จาก Windows
+คอมพิวเตอร์และโทรศัพท์ต้องอยู่ LAN เดียวกัน เปิด Developer options > Wireless debugging
+จับคู่ด้วย adb pair ก่อนหากเครื่องร้องขอ จากนั้นใช้ IP และ “พอร์ตเชื่อมต่อ” ในหน้าหลัก Wireless debugging
+พอร์ตจับคู่กับพอร์ตเชื่อมต่ออาจเป็นคนละหมายเลข
+   .\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT
+หรือระบุ APK เอง:
+   .\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\player.apk"
+แทน PHONE_IP:CONNECTION_PORT ด้วยค่าปัจจุบันของโทรศัพท์ แล้วอ่านผลและ install-s23-wifi.log
+สคริปต์ผ่านการตรวจโค้ด แต่ยังไม่ได้รันบน Windows; เครื่องพัฒนาคลาวด์เข้าถึง LAN ของโทรศัพท์ไม่ได้
+
+เริ่มดูวิดีโอ
+- Browser: เปิดเว็บ HTTPS แตะเล่นวิดีโอก่อน ใช้ Fullscreen ของเว็บ แล้วกด VR SBS
+- Video / Photo: เปิดไฟล์ในเครื่อง; Stream URL: เปิดลิงก์วิดีโอ HTTPS โดยตรง
+- 2D / Mono: ภาพเดียวกันทั้งสองตา ไม่ได้เปลี่ยนหนัง 2D ให้มีมิติ 3D
+- สำหรับภาพ 16:9 ต่อตา: Full SBS ใช้เช่น 3840×1080, Half SBS ใช้เช่น 1920×1080
+  Full Top-Bottom ใช้เช่น 1920×2160, Half Top-Bottom ใช้เช่น 1920×1080
+- VR180 / VR360 รองรับภาพแบบ Equirectangular; เลือกแยกจากรูปแบบ Full/Half
+
+ควบคุมด้วยศีรษะ
+- ก้ม/เงยเกินประมาณ 20° ค้าง 0.35 วินาทีเพื่อเปิดเมนู
+- เคลื่อนออกจากปุ่มที่อยู่ตรงเป้าตอนเมนูเปิด แล้วมองปุ่มที่ต้องการค้าง 0.9 วินาที
+- หันกลับท่าตรงภายในประมาณ ±8° เพื่อยกเลิกเมนู; Recenter ใช้ตั้งท่าตรงใหม่
+- Gaze click ต้องเปิดเอง ใช้กับหน้าเว็บ Flat + Mono + Eye shift = 0 เท่านั้น
+  มองค้าง 1.5 วินาทีเพื่อคลิก; ไม่รองรับ Fullscreen custom view และต้องออกจาก VR เพื่อพิมพ์
+- หากเว็บบล็อกการเริ่มเล่น แอปจะแจ้งให้ออกจาก VR แล้วแตะวิดีโอ ไม่ข้ามเงื่อนไขของเบราว์เซอร์
+
+ข้อจำกัดสำคัญ
+ยังไม่มี Google Cardboard SDK/QR calibration และยังไม่ชดเชยการเอียงศีรษะแบบ Roll
+HUD ยังไม่ได้คาลิเบรตตามเลนส์; WebView/DRM/วิดีโอใน iframe และบางเว็บไซต์อาจเล่นหรือควบคุมไม่ได้
+การ Build ผ่านยังไม่ยืนยันว่าเล่นบนมือถือจริงได้ครบ ดู README.md และ VALIDATION.md ก่อนทดสอบ
