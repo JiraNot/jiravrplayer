@@ -1,5 +1,4 @@
 # Run on a Windows computer on the same LAN as the phone.
-# This script has been statically reviewed, but has not been executed on Windows.
 # Example: .\install-s23-wifi.ps1 -DeviceSerial 'PHONE_IP:PORT' -Apk '.\player.apk'
 # Use the connection port shown on the Wireless debugging main page.
 # Pairing codes are entered separately through adb; this script never requests or logs them.
@@ -171,8 +170,16 @@ try {
         throw 'Installation was not confirmed. Review the adb result above. This helper will not uninstall the app or retry automatically.'
     }
     Write-InstallMessage 'Installation succeeded. Starting Jira VR Player...'
-    $launch = Invoke-Adb -AdbArguments @('-s', $DeviceSerial, 'shell', 'am', 'start', '-W', '-n', 'com.jira.vrplayer/.MainActivity') -TimeoutSeconds 35
-    if ($launch.TimedOut -or $launch.ExitCode -ne 0 -or $launch.Stdout -notmatch '(?m)^\s*Status:\s*ok\s*$') {
+    $launchArgs = @('-s', $DeviceSerial, 'shell', 'am', 'start', '-W', '-n', 'com.jira.vrplayer/.MainActivity')
+    $launch = Invoke-Adb -AdbArguments $launchArgs -TimeoutSeconds 35
+    for ($retry = 0; $retry -lt 3 -and $launch.ExitCode -eq 0 -and
+        $launch.Stdout -match '(?m)^\s*Activity:.*PackageUpdateActivity\s*$'; $retry++) {
+        Start-Sleep -Seconds 1
+        $launch = Invoke-Adb -AdbArguments $launchArgs -TimeoutSeconds 35
+    }
+    if ($launch.TimedOut -or $launch.ExitCode -ne 0 -or
+        $launch.Stdout -notmatch '(?m)^\s*Status:\s*ok\s*$' -or
+        $launch.Stdout -notmatch '(?m)^\s*Activity:\s*com\.jira\.vrplayer/(?:com\.jira\.vrplayer)?\.MainActivity\s*$') {
         throw 'The APK was installed, but app launch was not confirmed. Open Jira VR Player from the phone launcher and check the result.'
     }
     Write-InstallMessage 'Done: Android confirmed installation and activity launch. Check playback and headset controls on the phone.'

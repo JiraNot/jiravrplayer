@@ -66,4 +66,33 @@ class GazeMenuStateTest {
         assertEquals(2f, GazeMenuState.angleDelta(-179f, 179f), .0001f)
         assertEquals(4, state.update(Pose(-179f, 36f), 2500L))
     }
+
+    @Test fun aSinglePanoramaTiltDoesNotOpenControls() {
+        val state = GazeMenuState(panorama = true)
+        state.update(Pose(), 1_000L)
+        state.update(Pose(25f, 25f), 1_100L)
+        state.update(Pose(25f, 28f), 1_550L)
+        state.update(Pose(55f, 40f), 2_200L)
+        state.update(Pose(80f, 30f), 4_000L)
+        assertNull(state.anchor)
+    }
+
+    @Test fun panoramaControlsRequireTwoTiltsInTheSameDirection() {
+        val state = GazeMenuState(panorama = true)
+        state.update(Pose(), 1_000L)
+        state.update(Pose(25f, -24f), 1_100L)
+        state.update(Pose(25f, -24f), 1_450L)
+        state.update(Pose(25f, 0f), 1_600L)
+        state.update(Pose(25f, -24f), 1_750L)
+        assertNull(state.anchor)
+        state.update(Pose(25f, -24f), 2_100L)
+        assertEquals(Pose(25f, -36f), state.anchor)
+    }
+
+    @Test fun dwellUsesTheVisibleButtonBounds() {
+        val state = opened()
+        state.update(Pose(8f, 40f), 1_600L)
+        assertEquals(4, state.candidate)
+        assertEquals(4, state.update(Pose(8f, 40f), 2_500L))
+    }
 }

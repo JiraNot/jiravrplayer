@@ -4,6 +4,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 
 const source = readFileSync(new URL('../app/src/main/assets/browser-video-controls.js', import.meta.url), 'utf8');
+const regionSource = readFileSync(new URL('../app/src/main/assets/browser-video-region.js', import.meta.url), 'utf8');
 function environment(videos) {
   const window = {};
   const control = vm.runInNewContext(source, { window, document: { querySelectorAll: () => videos } });
@@ -61,4 +62,45 @@ test('an older play promise cannot change the latest command status', async () =
   await settle();
   assert.equal(window.__jiraVrMediaCommand.id, 8);
   assert.equal(window.__jiraVrMediaCommand.status, 'seeked');
+});
+
+function browserRegion({ rect = { left: 100, top: 100, width: 600, height: 350 },
+                         style = {}, fullscreen = false, wrapper = false, parent = null } = {}) {
+  const htmlVideo = video({
+    tagName: 'VIDEO', videoWidth: 640, videoHeight: 180,
+    offsetWidth: 640, offsetHeight: 360, getBoundingClientRect: () => rect, parentElement: parent
+  });
+  const document = {
+    querySelectorAll: () => [htmlVideo],
+    fullscreenElement: fullscreen ? (wrapper ? { querySelectorAll: () => [htmlVideo] } : htmlVideo) : null
+  };
+  const visualViewport = { width: 800, height: 600, offsetLeft: 0, offsetTop: 0 };
+  const getComputedStyle = element => element === htmlVideo ? {
+    visibility: 'visible', transform: 'none', clipPath: 'none', objectFit: 'contain',
+    objectPosition: '50% 50%', padding: '0px', ...style
+  } : element.style;
+  const locate = vm.runInNewContext(regionSource, { window: { visualViewport }, document, getComputedStyle });
+  const result = locate(fullscreen, 16 / 9);
+  return result && Array.from(result);
+}
+
+test('inline stereo crop uses the intrinsic video inside a letterboxed element', () => {
+  assert.deepEqual(browserRegion(), [0.125, 0.3177083333333333, 0.75, 0.28125, 32 / 9]);
+});
+
+test('native fullscreen stereo excludes virtual display letterboxing', () => {
+  assert.deepEqual(browserRegion({ fullscreen: true }), [0, .25, 1, .5, 32 / 9]);
+  assert.equal(browserRegion({ fullscreen: true, wrapper: true }), null);
+});
+
+test('clipped or transformed inline elements cannot be passed off as stereo frames', () => {
+  assert.equal(browserRegion({ rect: { left: -40, top: 100, width: 600, height: 350 } }), null);
+  assert.equal(browserRegion({ style: { transform: 'matrix(-1,0,0,1,0,0)' } }), null);
+  const parent = {
+    style: { transform: 'none', clipPath: 'none', overflowX: 'hidden', overflowY: 'visible' },
+    getBoundingClientRect: () => ({ left: 50, right: 550 })
+  };
+  assert.equal(browserRegion({
+    parent, rect: { left: 100, right: 700, top: 100, bottom: 450, width: 600, height: 350 }
+  }), null);
 });

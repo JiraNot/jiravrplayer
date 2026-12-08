@@ -1,10 +1,11 @@
-Jira VR Player 0.1.1-alpha
+Jira VR Player 0.1.2-alpha
 โปรเจกต์: https://github.com/JiraNot/jiravrplayer
 
 สถานะ
-Build APK, Kotlin Unit Test 9 กรณี, JavaScript Test 6 กรณี และ Android Lint ผ่านแล้ว
+Build APK, Kotlin Unit Test 12 กรณี, JavaScript Test 9 กรณี และ Android Lint ผ่านแล้ว
 ตรวจลายเซ็น APK แล้ว ดูรายละเอียดและคำเตือน Lint ใน VALIDATION.md
-ยังไม่ได้ทดสอบเล่นบนมือถือ/แว่นจริง และยังไม่ได้รันสคริปต์บน Windows
+ทดสอบติดตั้งจาก Windows และเล่นวิดีโอผ่าน WebView บน Galaxy S23 Ultra แล้ว
+การสวมแว่นและเลือกคำสั่งด้วยการมองค้างยังต้องทดสอบกับแว่นจริง
 
 Build บน Windows
 1. ติดตั้ง Android Studio, JDK 17 หรือ 21, Android SDK Platform 35 และ Build Tools 35.0.0
@@ -31,7 +32,7 @@ Build ผ่าน GitHub
 หรือระบุ APK เอง:
    .\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\player.apk"
 แทน PHONE_IP:CONNECTION_PORT ด้วยค่าปัจจุบันของโทรศัพท์ แล้วอ่านผลและ install-s23-wifi.log
-สคริปต์ผ่านการตรวจโค้ด แต่ยังไม่ได้รันบน Windows; เครื่องพัฒนาคลาวด์เข้าถึง LAN ของโทรศัพท์ไม่ได้
+สคริปต์ติดตั้งและเปิดแอปบน Galaxy S23 Ultra จาก Windows ได้แล้ว
 
 เริ่มดูวิดีโอ
 - Browser: เปิดเว็บ HTTPS แตะเล่นวิดีโอก่อน ใช้ Fullscreen ของเว็บ แล้วกด VR SBS
@@ -43,6 +44,7 @@ Build ผ่าน GitHub
 
 ควบคุมด้วยศีรษะ
 - ก้ม/เงยเกินประมาณ 20° ค้าง 0.35 วินาทีเพื่อเปิดเมนู
+- ใน VR180/VR360 ให้ก้ม/เงยค้าง กลับท่าตรง แล้วทำซ้ำในทิศเดิมเพื่อเปิดเมนู
 - เคลื่อนออกจากปุ่มที่อยู่ตรงเป้าตอนเมนูเปิด แล้วมองปุ่มที่ต้องการค้าง 0.9 วินาที
 - หันกลับท่าตรงภายในประมาณ ±8° เพื่อยกเลิกเมนู; Recenter ใช้ตั้งท่าตรงใหม่
 - Gaze click ต้องเปิดเอง ใช้กับหน้าเว็บ Flat + Mono + Eye shift = 0 เท่านั้น

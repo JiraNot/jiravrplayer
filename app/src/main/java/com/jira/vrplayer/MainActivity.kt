@@ -22,6 +22,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import org.json.JSONObject
+import org.json.JSONArray
 import kotlin.math.*
 
 @UnstableApi
@@ -57,6 +58,9 @@ class MainActivity : Activity() {
     private val browserControlScript by lazy {
         assets.open("browser-video-controls.js").bufferedReader().use { it.readText() }
     }
+    private val browserRegionScript by lazy {
+        assets.open("browser-video-region.js").bufferedReader().use { it.readText() }
+    }
     private val vw=1920; private val vh=1080
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,7 +83,13 @@ class MainActivity : Activity() {
         browserRoot=FrameLayout(this);web=WebView(this);browserRoot.addView(web,fill())
         configureWeb()
         player=ExoPlayer.Builder(this).build();playerView=PlayerView(this).apply{player=this@MainActivity.player;setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)}
-        player.addListener(object:Player.Listener{override fun onVideoSizeChanged(size:VideoSize){if(size.width>0&&size.height>0){videoAspect=size.width*size.pixelWidthHeightRatio/size.height;if(source==Source.VIDEO){currentAspect=videoAspect;renderer?.sourceAspect=videoAspect}}}})
+        player.addListener(object:Player.Listener{
+            override fun onVideoSizeChanged(size:VideoSize){if(size.width>0&&size.height>0){videoAspect=size.width*size.pixelWidthHeightRatio/size.height;if(source==Source.VIDEO){currentAspect=videoAspect;renderer?.sourceAspect=videoAspect}}}
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                val message = "Video playback failed (${error.errorCodeName})"
+                overlay?.showMessage(message) ?: toast(message)
+            }
+        })
         photo=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;setBackgroundColor(android.graphics.Color.BLACK)}
         select(Source.WEB)
         web.loadDataWithBaseURL("https://jira-vr.invalid/", """<html><body style='background:#111923;color:#eef5ff;font:20px sans-serif;padding:32px'><h1>Jira VR Player</h1><p>Enter an HTTPS website, open a video, then tap VR SBS.</p><p>Video / Photo: open local files. Stream URL: direct HTTPS media link.</p><p>Modes: Mono, 3D SBS, Top-Bottom, VR180 or VR360.</p></body></html>""","text/html","UTF-8",null)
@@ -91,21 +101,25 @@ class MainActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false)
         web.webViewClient=object:WebViewClient(){
             override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean = request.url.scheme != "https"
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                renderer?.browserVideoRegion = null
+            }
             override fun onPageFinished(view:WebView,url:String){if(!address.hasFocus()&&!url.startsWith("https://jira-vr.invalid"))address.setText(url)}
         }
         web.webChromeClient=object:WebChromeClient(){
             override fun onShowCustomView(view:View,callback:WebChromeClient.CustomViewCallback){
                 if(customView!=null){callback.onCustomViewHidden();return}
+                renderer?.browserVideoRegion = null
                 customView=view;customCallback=callback;detach(view);web.visibility=View.INVISIBLE;browserRoot.addView(view,fill())
             }
             override fun onHideCustomView(){hideCustom()}
         }
     }
-    private fun hideCustom(){customView?.let{detach(it)};customView=null;web.visibility=View.VISIBLE;val cb=customCallback;customCallback=null;cb?.onCustomViewHidden()}
+    private fun hideCustom(){customView?.let{detach(it);renderer?.browserVideoRegion=null};customView=null;web.visibility=View.VISIBLE;val cb=customCallback;customCallback=null;cb?.onCustomViewHidden()}
     private fun select(s:Source){
         if(vr)exitVr()
-        if(s!=Source.VIDEO)player.pause()
-        if(s!=Source.WEB){web.evaluateJavascript("document.querySelectorAll('video,audio').forEach(v=>v.pause())",null);web.onPause()} else web.onResume()
+        if(s!=Source.VIDEO)player.clearMediaItems()
+        if(s!=Source.WEB){pauseBrowser();hideCustom();web.onPause()} else web.onResume()
         source=s;content.removeAllViews()
         val v:View=when(s){Source.WEB->browserRoot;Source.VIDEO->playerView;Source.PHOTO->photo}
         detach(v);content.addView(v,fill())
@@ -169,15 +183,42 @@ class MainActivity : Activity() {
         if(source==Source.VIDEO)playerView.player=null
         val layer=FrameLayout(this);layer.tag="vrLayer";root.addView(layer,fill())
         val r=VrRenderer({tracker.pose}){surface->runOnUiThread{if(vr&&token==generation){try{attachSurface(surface)}catch(e:Exception){toast("VR display failed: ${e.message}");exitVr()}}}}
-        renderer=r;r.sourceAspect=currentAspect;if(source==Source.PHOTO){r.bufferWidth=photoWidth;r.bufferHeight=photoHeight};applySettings()
+        renderer=r;r.sourceAspect=currentAspect;r.browserSource=source==Source.WEB;if(source==Source.PHOTO){r.bufferWidth=photoWidth;r.bufferHeight=photoHeight};applySettings()
         gl=GLSurfaceView(this).apply{setEGLContextClientVersion(2);preserveEGLContextOnPause=true;setRenderer(r);renderMode=GLSurfaceView.RENDERMODE_CONTINUOUSLY}
-        layer.addView(gl,fill());overlay=GazeOverlay(this,{tracker.pose},::handleCommand,::clickBrowser){p->if(source==Source.WEB&&customView==null)r.gazeUv(p)else null};layer.addView(overlay,fill())
+        layer.addView(gl,fill())
+        overlay=GazeOverlay(this,{tracker.pose},projection,{eyeOffset},::handleCommand,::clickBrowser){p->if(source==Source.WEB&&customView==null)r.gazeUv(p)else null}
+        layer.addView(overlay,fill())
         layer.setOnClickListener{tracker.recenter();overlay?.reset()}
+        if(source==Source.WEB) refreshBrowserRegion(r, token)
+    }
+    private fun refreshBrowserRegion(target: VrRenderer, token: Int) {
+        if (!vr || generation != token) return
+        if (virtualDisplay != null && (packing != Packing.MONO || projection != Projection.FLAT)) {
+            val fullscreen = customView
+            web.evaluateJavascript("$browserRegionScript(${fullscreen != null}, ${vw.toFloat() / vh})") { result ->
+                if (!vr || generation != token || customView !== fullscreen) return@evaluateJavascript
+                val values = result?.let { runCatching { JSONArray(it) }.getOrNull() }
+                target.browserVideoRegion = values?.takeIf { it.length() == 5 }?.let {
+                    VideoRegion(
+                        it.optDouble(0).toFloat(), it.optDouble(1).toFloat(), it.optDouble(2).toFloat(),
+                        it.optDouble(3).toFloat(), it.optDouble(4).toFloat()
+                    ).takeIf { region -> region.valid }
+                }
+                overlay?.videoRegionUnavailable = target.browserVideoRegion == null
+            }
+        } else {
+            overlay?.videoRegionUnavailable = false
+        }
+        root.postDelayed({ refreshBrowserRegion(target, token) }, 500L)
     }
     private fun attachSurface(surface:Surface){
+        if (!surface.isValid) return
         if(source==Source.VIDEO){player.setVideoSurface(surface);return}
+        // An EGL context can be recreated while the VR session is still active.
+        // Keep the same display and WebView window and swap only the output surface.
+        virtualDisplay?.let { it.surface = surface; return }
         val v=if(source==Source.WEB)browserRoot else photo
-        detach(v);releaseVirtual()
+        detach(v)
         val dm=getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         val dw=if(source==Source.PHOTO)photoWidth else vw;val dh=if(source==Source.PHOTO)photoHeight else vh
         val vd=dm.createVirtualDisplay("JiraVR",dw,dh,resources.displayMetrics.densityDpi,surface,DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY or DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION)?:error("Virtual display unavailable")
@@ -199,7 +240,7 @@ class MainActivity : Activity() {
     private fun handleCommand(s:String){
         when(s){
             "Exit VR"->exitVr()
-            "Recenter"->{tracker.recenter();overlay?.showMessage("Recentered")}
+            "Recenter"->{tracker.recenter();overlay?.reset();overlay?.showMessage("Recentered")}
             "SBS Mode"->{packing=Packing.values()[(packing.ordinal+1)%Packing.values().size];applySettings();overlay?.showMessage(packing.name)}
             "Zoom +"->{zoom=(zoom+.1f).coerceAtMost(1.8f);applySettings()}
             "Zoom -"->{zoom=(zoom-.1f).coerceAtLeast(.5f);applySettings()}
@@ -251,7 +292,10 @@ class MainActivity : Activity() {
     }
     private fun toast(s:String){Toast.makeText(this,s,Toast.LENGTH_SHORT).show()}
     override fun onResume(){super.onResume();tracker.start();if(source==Source.WEB)web.onResume()}
-    override fun onPause(){if(vr)exitVr();tracker.stop();player.pause();web.onPause();super.onPause()}
+    private fun pauseBrowser() {
+        web.evaluateJavascript("document.querySelectorAll('video,audio').forEach(v=>v.pause())", null)
+    }
+    override fun onPause(){if(vr)exitVr();tracker.stop();player.pause();pauseBrowser();web.onPause();super.onPause()}
     override fun onBackPressed(){if(vr)exitVr()else if(customView!=null)hideCustom()else if(source==Source.WEB&&web.canGoBack())web.goBack()else super.onBackPressed()}
     override fun onDestroy(){if(vr)exitVr();releaseVirtual();playerView.player=null;player.release();hideCustom();detach(web);web.destroy();super.onDestroy()}
 }

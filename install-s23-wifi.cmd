@@ -1,6 +1,6 @@
 @echo off
 setlocal
-rem Run on Windows on the same LAN as the phone. Not executed on Windows during development.
+rem Run on Windows on the same LAN as the phone.
 rem Example: install-s23-wifi.cmd -DeviceSerial PHONE_IP:PORT -Apk "C:\path\player.apk"
 rem The PowerShell helper records results in install-s23-wifi.log; it never reads a pairing code.
 where powershell.exe >nul 2>&1

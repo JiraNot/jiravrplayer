@@ -16,6 +16,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
     @Volatile var packing = Packing.MONO
     @Volatile var projection = Projection.FLAT
     @Volatile var sourceAspect = 16f/9f
+    @Volatile var browserVideoRegion: VideoRegion? = null
+    var browserSource = false
     var bufferWidth=1920; var bufferHeight=1080
     @Volatile var followHead = false
     @Volatile var zoom = 1f
@@ -58,8 +60,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
     }
     override fun onSurfaceChanged(unused: GL10?, w: Int, h: Int) { width=w; height=h; eyeAspect = (w/2f)/h.coerceAtLeast(1) }
     private fun uniform(name: String) = GL.glGetUniformLocation(program,name)
-    private fun halfSize(): Pair<Float,Float> {
-        val aspect = packing.eyeAspect(sourceAspect)
+    private fun halfSize(inputAspect: Float): Pair<Float,Float> {
+        val aspect = packing.eyeAspect(inputAspect)
         val w = min(.90f, .78f*aspect/eyeAspect.coerceAtLeast(.1f))*zoom
         return w to (w*eyeAspect/aspect.coerceAtLeast(.1f))
     }
@@ -68,7 +70,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
         // A shifted image has a different center ray in each eye. Until the HUD shares
         // calibrated optical centers, suppress clicks rather than activate a wrong link.
         if (projection != Projection.FLAT || packing != Packing.MONO || abs(eyeOffset) > .0001f) return null
-        val (w,h)=halfSize(); val x=if(followHead) 0f else p.yaw/45f; val y=if(followHead) 0f else p.pitch/45f
+        val (w,h)=halfSize(sourceAspect); val x=if(followHead) 0f else p.yaw/45f; val y=if(followHead) 0f else p.pitch/45f
         val u=.5f+x/(2*w); val v=.5f-y/(2*h)
         return if (u in 0f..1f && v in 0f..1f) u to v else null
     }
@@ -77,16 +79,23 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
             try { surfaceTexture?.updateTexImage(); surfaceTexture?.getTransformMatrix(transform); hasFrame=true } catch (_: RuntimeException) { hasFrame=false }
         }
         GL.glClear(GL.GL_COLOR_BUFFER_BIT); if (!hasFrame) return
+        val videoOnly = browserSource && (packing != Packing.MONO || projection != Projection.FLAT)
+        val region = if (videoOnly) browserVideoRegion ?: return else null
         GL.glUseProgram(program); val loc=GL.glGetAttribLocation(program,"aPos")
         GL.glEnableVertexAttribArray(loc); vertices.position(0); GL.glVertexAttribPointer(loc,2,GL.GL_FLOAT,false,0,vertices)
         GL.glActiveTexture(GL.GL_TEXTURE0); GL.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,texture); GL.glUniform1i(uniform("uTex"),0)
         GL.glUniformMatrix4fv(uniform("uTransform"),1,false,transform,0)
-        val p=pose(); val (w,h)=halfSize()
+        val p=pose(); val (w,h)=halfSize(region?.aspect ?: sourceAspect)
         GL.glUniform2f(uniform("uHalf"),w,h); GL.glUniform1f(uniform("uAspect"),eyeAspect)
         GL.glUniform2f(uniform("uPose"),p.yaw,p.pitch)
         GL.glUniform1i(uniform("uFollow"),if(followHead)1 else 0)
         GL.glUniform1i(uniform("uProjection"),projection.ordinal); GL.glUniform1i(uniform("uPacking"),packing.textureLayout)
         GL.glUniform1f(uniform("uDistortion"),distortion); GL.glUniform1f(uniform("uEyeOffset"),eyeOffset)
+        if (region == null) {
+            GL.glUniform4f(uniform("uRegion"), 0f, 0f, 1f, 1f)
+        } else {
+            GL.glUniform4f(uniform("uRegion"), region.left, 1f - region.top - region.height, region.width, region.height)
+        }
         for(eye in 0..1) {
             val left=if(eye==0)0 else width/2; val ew=if(eye==0)width/2 else width-width/2
             GL.glViewport(left,0,ew,height); GL.glUniform1i(uniform("uEye"),eye); GL.glDrawArrays(GL.GL_TRIANGLE_STRIP,0,4)
@@ -103,6 +112,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
             #extension GL_OES_EGL_image_external : require
             precision mediump float;
             uniform samplerExternalOES uTex; uniform mat4 uTransform;
+            uniform vec4 uRegion;
             uniform vec2 uHalf,uPose; uniform float uAspect,uDistortion,uEyeOffset;
             uniform int uProjection,uPacking,uEye,uFollow; varying vec2 vPos;
             const float PI=3.14159265;
@@ -125,6 +135,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
                 }
                 if(uPacking==1) uv.x=(uv.x+float(uEye))*0.5;
                 if(uPacking==2) uv.y=(uv.y+float(1-uEye))*0.5;
+                uv=uRegion.xy+uv*uRegion.zw;
                 gl_FragColor=texture2D(uTex,(uTransform*vec4(uv,0.0,1.0)).xy);
             }
         """
