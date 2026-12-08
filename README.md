@@ -82,7 +82,7 @@ Use the **connection** address shown on the Wireless debugging main page:
 To choose an APK explicitly:
 
 ```powershell
-.\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\JiraVRPlayer-v0.1.1-alpha-debug.apk"
+.\install-s23-wifi.cmd -DeviceSerial PHONE_IP:CONNECTION_PORT -Apk "C:\path\JiraVRPlayer-v0.1.2-alpha-debug.apk"
 ```
 
 Replace the placeholders with the phone's current address and connection port. `-DeviceSerial` is required. Without `-Apk`, the helper checks local APK filenames beside the script and the normal build output. It connects to that device, checks authorization, installs with `adb install -r` and attempts to launch the activity. Read its result and `install-s23-wifi.log`. It does not automatically uninstall an app with a different signing key.

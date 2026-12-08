@@ -20,7 +20,7 @@ The Windows debug APK is 4,891,329 bytes. Its SHA-256 is `bf6310f8d477fdd594764a
 
 ## Galaxy S23 Ultra
 
-The device reported model SM-S918B, Android 17 and Google Android System WebView 158.0.8127.92. The Windows Wi-Fi installer connected to the selected device and installed the debug build.
+The device reported model SM-S918B, Android 17 and Google Android System WebView 158.0.8127.92. The Windows Wi-Fi installer selected the 0.1.2 APK when old and new filenames were present, installed it, and confirmed Jira VR Player was the foreground activity.
 
 The starting APK rendered the public Big Buck Bunny HTML5 sample into both eyes in Mono and returned to the browser from VR. The new build was exercised with synthetic looping H.264/AAC clips injected into a controlled page in the app's debuggable WebView. A green page background and labels inside each video made page pixels, eye order, orientation and eye aspect visible in device screenshots. Frame and decoded audio byte counts measured media progress across transitions.
 
@@ -33,7 +33,7 @@ The starting APK rendered the public Big Buck Bunny HTML5 sample into both eyes 
 | Screen sleep and wake | The video paused at its current position. After the handset owner unlocked the phone, the video resumed when asked to play, and VR rendered it again. |
 | Physical headset | The handset owner confirmed the head gesture opened the menu and gaze dwell controlled Play/Pause. WebView telemetry independently recorded a playing → paused → playing sequence. The owner reported normal behavior when asked to check Recenter seated and lying down. Neutral menu cancellation was checked by unit tests. |
 | Android file picker | The Full SBS MP4 played. Touch seek and pause/play worked in the ordinary player. VR rendered the expected left and right labels. |
-| Photos | A normal image opened. An equirectangular test image rendered in VR360 from the front at recenter. |
+| Photos | A normal image opened. Labeled equirectangular test images rendered the expected front view in VR180 and VR360 after recentering. |
 | Direct HTTPS | The public Big Buck Bunny MP4 played in Media3 and in WebView. Flat Mono VR duplicated the WebView image into both eyes. |
 | Malformed video file | The player showed a container error and remained responsive. The next HTTPS MP4 played without relaunching the app. |
 
