@@ -1,4 +1,6 @@
-# Jira VR Player — 0.1.11-alpha
+# Jira VR Player — 0.1.12-alpha
+
+In the headset browser, open **Settings → Web view** to adjust **Web screen size** and **Web text size** on the live page. You can also adjust both under **VR settings → VR Browser** on the phone. The theater screen size is independent.
 
 When a website blocks playback, reports a media error, asks to use its app, or cannot supply a usable video frame, the theater offers **Back to web** and **Open app / browser**. Provider prompts are shown only when identified in the page.
 

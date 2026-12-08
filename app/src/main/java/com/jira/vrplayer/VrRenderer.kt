@@ -70,7 +70,8 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
     // Coordinates at the center gaze ray in the source, for flat mono WebView hit testing.
     fun gazeUv(p: Pose): Pair<Float,Float>? {
         if (!showBrowserPage || alignmentGrid) return null
-        return BrowserPlane.fixedGaze(p, eyeAspect, sourceAspect, profile.zoom, profile.distortion)
+        val settings = profile
+        return BrowserPlane.fixedGaze(p, eyeAspect, sourceAspect, settings.webZoom, settings.distortion)
     }
     override fun onDrawFrame(unused: GL10?) {
         if (frame.getAndSet(false)) {
@@ -97,7 +98,7 @@ class VrRenderer(private val pose: () -> Pose, private val ready: (Surface) -> U
         GL.glUniform1i(uniform("uGrid"), if (alignmentGrid) 1 else 0)
         GL.glUniform1i(uniform("uCinema"), if (showBrowserPage || alignmentGrid) 0 else 1)
         GL.glUniform1i(uniform("uSpatialBrowser"), if (showBrowserPage && !alignmentGrid) 1 else 0)
-        val panelWidth = BrowserPlane.WIDTH * settings.zoom
+        val panelWidth = BrowserPlane.WIDTH * settings.webZoom
         GL.glUniform2f(uniform("uWebSize"), panelWidth, panelWidth / sourceAspect)
         GL.glUniform3f(uniform("uWebSpace"), BrowserPlane.DEPTH, BrowserPlane.HALF_IPD, BrowserPlane.VERTICAL_TAN)
         GL.glUniform1f(uniform("uDistortion"),settings.distortion)

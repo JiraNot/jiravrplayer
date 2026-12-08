@@ -2,20 +2,21 @@ package com.jira.vrplayer
 
 import kotlin.math.abs
 
-internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS, COLLECTION, PLAYBACK_HELP }
+internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PICTURE, CONTROLS, COLLECTION, PLAYBACK_HELP, WEB_VIEW }
 
 internal enum class HeadsetEvent {
     MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
     SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
     KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK, TEST_EYE,
-    OPEN_EXTERNAL
+    OPEN_EXTERNAL, WEB_VIEW
 }
 
 internal enum class HeadsetField(val title: String) {
     SEPARATION("Eye separation"), ZOOM("Screen size"), WARP("Lens warp"),
     LEFT_X("Left horizontal"), RIGHT_X("Right horizontal"), LEFT_Y("Left height"), RIGHT_Y("Right height"),
     PACKING("Source format"), PROJECTION("Projection"), FOV("Panorama field of view"), LOCK("Flat head lock"),
-    DWELL("Gaze hold"), TILT("Menu tilt"), LEFT_COLOR("Left color fringe"), RIGHT_COLOR("Right color fringe")
+    DWELL("Gaze hold"), TILT("Menu tilt"), LEFT_COLOR("Left color fringe"), RIGHT_COLOR("Right color fringe"),
+    WEB_SIZE("Web screen size"), WEB_TEXT("Web text size")
 }
 
 internal data class HeadsetButton(
@@ -50,7 +51,7 @@ internal object HeadsetPanels {
         listOf("่้๊๋์ัฤฦฯๆ", "๐๑๒๓๔๕๖๗๘๙")
     )
 
-    fun layout(page: HeadsetPage, keypad: Int = 0): HeadsetLayout = when (page) {
+    fun layout(page: HeadsetPage, keypad: Int = 0, browsingSettings: Boolean = false): HeadsetLayout = when (page) {
         HeadsetPage.BROWSER -> HeadsetLayout(page, "VR BROWSER", 0f, -29f, 53f, 28f, listOf(
             HeadsetButton("Back", HeadsetEvent.BACK, -21f, -21f, 8f),
             HeadsetButton("↑ Page", HeadsetEvent.UP, -12f, -21f, 9f),
@@ -84,7 +85,8 @@ internal object HeadsetPanels {
         HeadsetPage.SETTINGS -> HeadsetLayout(page, "LIVE VR SETTINGS", 16f, 0f, 30f, 37f, listOf(
             HeadsetButton("Lenses", HeadsetEvent.LENSES, 16f, 11f, 24f),
             HeadsetButton("Per-eye alignment", HeadsetEvent.EYES, 16f, 4f, 24f),
-            HeadsetButton("Picture", HeadsetEvent.PICTURE, 16f, -3f, 24f),
+            if (browsingSettings) HeadsetButton("Web view", HeadsetEvent.WEB_VIEW, 16f, -3f, 24f)
+            else HeadsetButton("Picture", HeadsetEvent.PICTURE, 16f, -3f, 24f),
             HeadsetButton("Head controls", HeadsetEvent.CONTROLS, 16f, -10f, 24f),
             HeadsetButton("Grid", HeadsetEvent.GRID, 7f, -16f, 9f, 5f),
             HeadsetButton("Back to view", HeadsetEvent.CLOSE, 22f, -16f, 15f, 5f, primary = true)
@@ -96,6 +98,7 @@ internal object HeadsetPanels {
         HeadsetPage.PICTURE -> settings(page, "PICTURE",
             HeadsetField.PACKING, HeadsetField.PROJECTION, HeadsetField.ZOOM, HeadsetField.FOV)
         HeadsetPage.CONTROLS -> settings(page, "HEAD CONTROLS", HeadsetField.DWELL, HeadsetField.TILT)
+        HeadsetPage.WEB_VIEW -> settings(page, "WEB VIEW", HeadsetField.WEB_SIZE, HeadsetField.WEB_TEXT)
         HeadsetPage.COLLECTION -> collection(emptyList(), false, false)
         HeadsetPage.PLAYBACK_HELP -> playbackHelp("Video unavailable", "Open the page to check its player.")
     }
@@ -135,12 +138,13 @@ internal object HeadsetPanels {
         ) }
         val eyeTest = if (page == HeadsetPage.LENSES)
             listOf(HeadsetButton("Test eye", HeadsetEvent.TEST_EYE, 16f, -23f, 17f, 5f)) else emptyList()
-        return HeadsetLayout(page, title, 16f, if (eyeTest.isEmpty()) 0f else -3f, 31f,
-            if (eyeTest.isEmpty()) 39f else 46f, adjustments + eyeTest + listOf(
+        val bottom = listOf(
             HeadsetButton("Settings", HeadsetEvent.SETTINGS, 7f, -16f, 10f, 5f),
-            HeadsetButton("Grid", HeadsetEvent.GRID, 17f, -16f, 8f, 5f),
             HeadsetButton("Done", HeadsetEvent.CLOSE, 26f, -16f, 8f, 5f, primary = true)
-        ), labels)
+        ) + if (page == HeadsetPage.WEB_VIEW) emptyList() else
+            listOf(HeadsetButton("Grid", HeadsetEvent.GRID, 17f, -16f, 8f, 5f))
+        return HeadsetLayout(page, title, 16f, if (eyeTest.isEmpty()) 0f else -3f, 31f,
+            if (eyeTest.isEmpty()) 39f else 46f, adjustments + eyeTest + bottom, labels)
     }
 
     fun nextKeyset(current: Int): Int = (current + 1) % keyboard.size

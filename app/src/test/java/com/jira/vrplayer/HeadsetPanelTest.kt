@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HeadsetPanelTest {
+    @Test fun readingSettingsDoNotChangeTheaterSize() {
+        val original = VrSettings(profile = VrProfile(zoom = .75f))
+        val updated = original.adjust(HeadsetField.WEB_SIZE, 1).adjust(HeadsetField.WEB_TEXT, 1)
+        assertEquals(.75f, updated.profile.zoom)
+        assertEquals(1.05f, updated.profile.webZoom)
+        assertEquals(110, updated.profile.webTextPercent)
+        val cinema = updated.adjust(HeadsetField.ZOOM, -1)
+        assertEquals(updated.profile.webZoom, cinema.profile.webZoom)
+        assertEquals(updated.profile.webTextPercent, cinema.profile.webTextPercent)
+    }
+
     @Test fun fixedBrowserCursorMapsToThePictureAndRejectsOffscreenTargets() {
         assertEquals(.5f to .5f, BrowserPlane.fixedGaze(Pose(), 1f, 16f/9f, 1f, .2f))
         val right = requireNotNull(BrowserPlane.fixedGaze(Pose(20f, 0f), 1f, 16f/9f, 1f, 0f))

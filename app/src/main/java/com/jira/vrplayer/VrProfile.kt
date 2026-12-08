@@ -10,6 +10,8 @@ internal data class VrProfile(
     val leftY: Float = 0f,
     val rightY: Float = 0f,
     val zoom: Float = 1f,
+    val webZoom: Float = 1f,
+    val webTextPercent: Int = 100,
     val distortion: Float = 0f,
     val leftColor: Float = 0f,
     val rightColor: Float = 0f,

@@ -172,8 +172,9 @@ class MainActivity : Activity() {
 
     private fun applyWebViewport() {
         if (browserHome || source != Source.WEB) return
+        applyWebTextSize()
         val wide = wideWebView && resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
-            (!vr || headsetPage == HeadsetPage.BROWSER || headsetPage == HeadsetPage.KEYBOARD)
+            (!vr || renderer?.showBrowserPage == true)
         web.evaluateJavascript("""
             (function(wide, theater) {
                 const head = document.head;
@@ -407,6 +408,12 @@ class MainActivity : Activity() {
         settingsStore.save(value)
         applySettings()
         overlay?.updateProfile(value.profile)
+        applyWebTextSize()
+    }
+
+    private fun applyWebTextSize() {
+        val percent = if (vr && renderer?.showBrowserPage == true) settings.profile.webTextPercent else 100
+        if (web.settings.textZoom != percent) web.settings.textZoom = percent
     }
     private fun restoreSettings() {
         settingsScroll = 0
@@ -586,7 +593,8 @@ class MainActivity : Activity() {
         missingVideoRegionSince = 0L
         val browser = next == HeadsetPage.BROWSER
         if (browser && customView != null) hideCustom()
-        val browsing = browser || next == HeadsetPage.KEYBOARD
+        val browsing = browser || next == HeadsetPage.KEYBOARD ||
+            (next != null && returnFromSettings == HeadsetPage.BROWSER)
         renderer?.showBrowserPage = browsing
         applyWebViewport()
         renderer?.steadyPicture = next != null && !browsing && projection == Projection.FLAT
@@ -594,7 +602,7 @@ class MainActivity : Activity() {
         if (browsing) overlay?.videoRegionUnavailable = false
         val layout = next?.let {
             if (it == HeadsetPage.PLAYBACK_HELP) HeadsetPanels.playbackHelp(playbackHelpTitle, playbackHelpDetail)
-            else HeadsetPanels.layout(it, headsetKeyset)
+            else HeadsetPanels.layout(it, headsetKeyset, returnFromSettings == HeadsetPage.BROWSER)
         }?.let { panel ->
             val host = Uri.parse(web.url.orEmpty()).host.orEmpty()
             val hasLists = host == "youtube.com" || host.endsWith(".youtube.com") ||
@@ -693,6 +701,7 @@ class MainActivity : Activity() {
             HeadsetEvent.LENSES -> showHeadsetPanel(HeadsetPage.LENSES)
             HeadsetEvent.EYES -> showHeadsetPanel(HeadsetPage.EYES)
             HeadsetEvent.PICTURE -> showHeadsetPanel(HeadsetPage.PICTURE)
+            HeadsetEvent.WEB_VIEW -> showHeadsetPanel(HeadsetPage.WEB_VIEW)
             HeadsetEvent.CONTROLS -> showHeadsetPanel(HeadsetPage.CONTROLS)
             HeadsetEvent.GRID -> {
                 if (source != Source.GRID) gridVisible = !gridVisible

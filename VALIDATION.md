@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.12-alpha
+
+Build, Kotlin tests, lint and 15 JavaScript tests passed. Installed and opened on the S23 Ultra. The browser remained visible under Settings and its WebView advanced a test scroll from 0 to 320 CSS pixels. Added a Kotlin test that verifies web screen and text adjustments preserve theater size.
+
 ## 0.1.11-alpha
 
 Build, Kotlin tests, lint and 15 browser tests passed. On the S23 Ultra, the Bilibili mobile page prompted the user to open the provider app. The VR help panel displayed that reason. Back to web returned to VR Browser, and Open app / browser exited VR and opened the same page in the installed Bilibili app.

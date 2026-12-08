@@ -29,6 +29,9 @@ internal fun VrSettings.adjust(field: HeadsetField, step: Int): VrSettings {
     return when (field) {
         HeadsetField.SEPARATION -> copy(profile = p.copy(separation = fine(p.separation, -.09f, .09f)))
         HeadsetField.ZOOM -> copy(profile = p.copy(zoom = (p.zoom + step*.05f).coerceIn(.5f, 1.8f)))
+        HeadsetField.WEB_SIZE -> copy(profile = p.copy(webZoom =
+            ((p.webZoom*100).roundToInt() + step*5).coerceIn(60, 110) / 100f))
+        HeadsetField.WEB_TEXT -> copy(profile = p.copy(webTextPercent = (p.webTextPercent + step*10).coerceIn(100, 180)))
         HeadsetField.WARP -> copy(profile = p.copy(distortion = fine(p.distortion, -.08f, .30f)))
         HeadsetField.LEFT_COLOR -> copy(profile = p.copy(leftColor = fine(p.leftColor, -.06f, .06f)))
         HeadsetField.RIGHT_COLOR -> copy(profile = p.copy(rightColor = fine(p.rightColor, -.06f, .06f)))
@@ -48,6 +51,8 @@ internal fun VrSettings.adjust(field: HeadsetField, step: Int): VrSettings {
 internal fun VrSettings.readout(field: HeadsetField): String = when (field) {
     HeadsetField.SEPARATION -> "${(profile.separation*100).roundToInt()}%"
     HeadsetField.ZOOM -> "${(profile.zoom*100).roundToInt()}%"
+    HeadsetField.WEB_SIZE -> "${(profile.webZoom*100).roundToInt()}%"
+    HeadsetField.WEB_TEXT -> "${profile.webTextPercent}%"
     HeadsetField.WARP -> (profile.distortion*100).roundToInt().toString()
     HeadsetField.LEFT_COLOR -> "${(profile.leftColor*100).roundToInt()}%"
     HeadsetField.RIGHT_COLOR -> "${(profile.rightColor*100).roundToInt()}%"
@@ -80,6 +85,8 @@ internal class VrSettingsStore(context: Context) {
             leftY = prefs.getFloat("leftY", 0f).coerceIn(-.09f, .09f),
             rightY = prefs.getFloat("rightY", 0f).coerceIn(-.09f, .09f),
             zoom = prefs.getFloat("zoom", 1f).coerceIn(.5f, 1.8f),
+            webZoom = prefs.getFloat("webZoom", 1f).coerceIn(.6f, 1.1f),
+            webTextPercent = prefs.getInt("webTextPercent", 100).coerceIn(100, 180),
             distortion = prefs.getFloat("distortion", 0f).coerceIn(-.08f, .3f),
             leftColor = prefs.getFloat("leftColor", 0f).coerceIn(-.06f, .06f),
             rightColor = prefs.getFloat("rightColor", 0f).coerceIn(-.06f, .06f),
@@ -100,6 +107,7 @@ internal class VrSettingsStore(context: Context) {
             .putFloat("leftX", profile.leftX).putFloat("rightX", profile.rightX)
             .putFloat("leftY", profile.leftY).putFloat("rightY", profile.rightY)
             .putFloat("zoom", profile.zoom).putFloat("distortion", profile.distortion)
+            .putFloat("webZoom", profile.webZoom).putInt("webTextPercent", profile.webTextPercent)
             .putFloat("leftColor", profile.leftColor).putFloat("rightColor", profile.rightColor)
             .putFloat("panoramaFov", profile.panoramaFov).putBoolean("headLocked", profile.headLocked)
             .putLong("dwellMs", profile.dwellMs).putFloat("tiltDegrees", profile.tiltDegrees)
@@ -182,6 +190,15 @@ internal class VrSettingsPage(
             setOnCheckedChangeListener { _, checked -> changeProfile { copy(headLocked = checked) } }
         })
         add(picture, 16)
+
+        val webView = section("VR Browser")
+        slider(webView, "Web screen size", 60, 110, (p.webZoom * 100).roundToInt(), "%") {
+            changeProfile { copy(webZoom = it / 100f) }
+        }
+        slider(webView, "Web text size", 100, 180, p.webTextPercent, "%") {
+            changeProfile { copy(webTextPercent = it) }
+        }
+        add(webView, 16)
 
         val controls = section("Head controls", "Return to center to dismiss the menu. VR180 and VR360 use two tilts.")
         slider(controls, "Tilt to open the menu", 15, 30, p.tiltDegrees.roundToInt(), "°") {
