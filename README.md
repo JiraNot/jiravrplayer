@@ -1,4 +1,4 @@
-# Jira VR Player — 0.1.8-alpha
+# Jira VR Player — 0.1.9-alpha
 
 Bilibili.tv opens in its desktop layout by default. **Switch Bilibili site layout** in the browser menu reloads the page in the site's mobile or desktop layout. If the site shows a cookie dialog, handle it in the browser before entering the theater.
 
@@ -140,6 +140,7 @@ Look straight ahead when entering VR. Tap the screen or choose **Recenter** to s
 - The theater dock groups **−10 sec**, **Play / Pause** and **+10 sec** above the utility controls. **Browse** returns to VR Browser and **Settings** opens the live side panel.
 - The VR Browser display and dock stay in place as the cursor follows your head. Website clicks start off. Select **Clicks off** to arm them, move onto a link, then hold for 2.1 seconds. The dock blocks website clicks beneath it.
 - The browser dock hides after 3.2 seconds away from it. Hold a look up, down, left, or right to show it, or right-click with an Android-paired mouse. Left-click selects and the wheel scrolls the web page. Voice search is on the headset keyboard.
+- In VR, the app displays a stereo mouse arrow at the click location. The Android cursor returns when you exit VR.
 - **Lenses → Grid / Test eye** shows an achromatic alignment grid, with a left/right eye isolation mode. Each eye has an optional color-fringe setting for Flat rendering. This adjustment changes red and blue alignment and does not replace a corrective lens prescription.
 - **Recenter** starts a three-second countdown and sets the center from your pose at the end. Look straight ahead during the countdown. Use Android Back if head tracking is unavailable.
 

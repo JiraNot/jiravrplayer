@@ -489,7 +489,10 @@ class MainActivity : Activity() {
         if(!tracker.available)toast("No rotation-vector sensor: tracking unavailable")
         normal.visibility=View.GONE;immersive(true)
         if(source==Source.VIDEO)playerView.player=null
+        chrome.headsetPointer = true
+        val hiddenPointer = PointerIcon.getSystemIcon(this, PointerIcon.TYPE_NULL)
         val layer=FrameLayout(this);layer.tag="vrLayer";root.addView(layer,fill())
+        layer.pointerIcon = hiddenPointer
         val r=VrRenderer({tracker.pose}){surface->runOnUiThread{if(vr&&token==generation){try{attachSurface(surface)}catch(e:Exception){toast("VR display failed: ${e.message}");exitVr()}}}}
         renderer=r;r.sourceAspect=currentAspect;r.browserSource=source==Source.WEB
         when (source) {
@@ -509,6 +512,8 @@ class MainActivity : Activity() {
             if (source==Source.WEB && customView==null) r.gazeUv(p) else null
         }
         layer.addView(overlay,fill())
+        overlay?.pointerIcon = hiddenPointer
+        gl?.pointerIcon = hiddenPointer
         layer.setOnClickListener{scheduleRecenter()}
         val initialPanel = startingPanel ?: if (websiteStartCommand == null && settings.websiteGaze && source==Source.WEB && customView==null)
             HeadsetPage.BROWSER else null
@@ -528,7 +533,7 @@ class MainActivity : Activity() {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (vr && event.isFromSource(InputDevice.SOURCE_MOUSE)) {
             val hud = overlay ?: return super.dispatchTouchEvent(event)
-            hud.moveMouse(event.x, event.y)
+            hud.moveMouse(event)
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 mousePrimary = event.buttonState == 0 || event.buttonState and MotionEvent.BUTTON_PRIMARY != 0
             }
@@ -546,9 +551,9 @@ class MainActivity : Activity() {
         if (!vr || !event.isFromSource(InputDevice.SOURCE_MOUSE)) return false
         val hud = overlay ?: return false
         when (event.actionMasked) {
-            MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> hud.moveMouse(event.x, event.y)
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE, MotionEvent.ACTION_MOVE -> hud.moveMouse(event)
             MotionEvent.ACTION_SCROLL -> {
-                hud.moveMouse(event.x, event.y)
+                hud.moveMouse(event)
                 if (headsetPage == HeadsetPage.BROWSER) {
                     val amount = (-event.getAxisValue(MotionEvent.AXIS_VSCROLL) * 240).toInt().coerceIn(-720, 720)
                     web.evaluateJavascript("window.scrollBy(0,$amount)", null)
@@ -839,6 +844,7 @@ class MainActivity : Activity() {
         if(source==Source.VIDEO){player.clearVideoSurface();playerView.player=player}else releaseVirtual()
         val r=renderer;gl?.let{g->g.queueEvent{r?.release()};g.onPause()};gl=null;renderer=null;overlay=null
         root.findViewWithTag<View>("vrLayer")?.let{root.removeView(it)}
+        chrome.headsetPointer = false
         normal.visibility=View.VISIBLE
         immersive(false)
         if (source == Source.GRID) source = sourceBeforeGrid

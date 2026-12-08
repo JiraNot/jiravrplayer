@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.9-alpha
+
+Build, Kotlin tests, lint and 14 JavaScript tests passed. Installed on the S23 Ultra and observed the app's arrow in both eyes together with successful web-click events. The Android cursor is suppressed in VR and the normal pointer resolver is restored on exit.
+
 ## 0.1.8-alpha
 
 Installed and launched on the S23 Ultra after local build, Kotlin tests, Android lint and 14 JavaScript tests passed. Verified the VR Browser opened with its dock hidden, the alignment grid rendered in both eyes, and an Android mouse-source input dispatched a web click. Physical Bluetooth pairing and through-lens appearance were not verified.

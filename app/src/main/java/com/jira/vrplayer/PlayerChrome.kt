@@ -11,6 +11,8 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.net.Uri
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.PointerIcon
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -87,7 +89,12 @@ internal class PlayerChrome(
     onWideView: () -> Boolean,
     onBilibiliSite: () -> Unit
 ) {
-    val root = FrameLayout(context).apply { setBackgroundColor(AppColors.background) }
+    var headsetPointer = false
+    val root = object : FrameLayout(context) {
+        override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? =
+            if (headsetPointer) PointerIcon.getSystemIcon(context, PointerIcon.TYPE_NULL)
+            else super.onResolvePointerIcon(event, pointerIndex)
+    }.apply { setBackgroundColor(AppColors.background) }
     val normal = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     val content = FrameLayout(context)
     private val browserBar = LinearLayout(context).apply {

@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.SystemClock
 import android.view.View
+import android.view.MotionEvent
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
@@ -57,6 +58,7 @@ internal class GazeOverlay(
     private var dockGestureAt = 0L
     private var dockGestureArmed = true
     private var mousePoint: Pair<Float, Float>? = null
+    private val windowPosition = IntArray(2)
     private var mouseUntil = 0L
     var gazeEnabled = false
     var videoRegionUnavailable = false
@@ -103,8 +105,11 @@ internal class GazeOverlay(
         }
     }
 
-    fun moveMouse(x: Float, y: Float) {
+    fun moveMouse(event: MotionEvent) {
         if (width == 0 || height == 0) return
+        getLocationInWindow(windowPosition)
+        val x = event.x - windowPosition[0]
+        val y = event.y - windowPosition[1]
         mousePoint = (x / width - .5f) to (y / height - .5f)
         mouseUntil = SystemClock.uptimeMillis() + 5000L
         clearBrowserDwell()
@@ -315,7 +320,10 @@ internal class GazeOverlay(
             if (showCursor) {
                 val dx = if (usingBrowser) aim.yaw else if (pointing != null) aim.yaw-p.yaw else 0f
                 val dy = if (usingBrowser) aim.pitch else if (pointing != null) aim.pitch-p.pitch else 0f
-                drawReticle(canvas, cx + shift + dx*unit, cy - dy*unit, unit, anchor != null, now)
+                val pointerX = cx + shift + dx*unit
+                val pointerY = cy - dy*unit
+                if (pointing != null) drawMousePointer(canvas, pointerX, pointerY, unit)
+                else drawReticle(canvas, pointerX, pointerY, unit, anchor != null, now)
             }
             if (now < messageUntil) {
                 val messageY = if (currentPanel == null) height - 17f else 24f*unit/2f
@@ -453,6 +461,22 @@ internal class GazeOverlay(
             }
         }
         canvas.restore()
+    }
+
+    private fun drawMousePointer(canvas: Canvas, x: Float, y: Float, unit: Float) {
+        icon.rewind()
+        icon.moveTo(x, y)
+        icon.lineTo(x + .7f*unit, y + 2.2f*unit)
+        icon.lineTo(x + 1.05f*unit, y + 1.25f*unit)
+        icon.lineTo(x + 2f*unit, y + 1.15f*unit)
+        icon.close()
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = .23f*unit
+        paint.color = AppColors.onAccent
+        canvas.drawPath(icon, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        canvas.drawPath(icon, paint)
     }
 
     private fun drawReticle(canvas: Canvas, x: Float, y: Float, unit: Float, menuOpen: Boolean, now: Long) {
