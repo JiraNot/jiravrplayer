@@ -7,7 +7,7 @@ internal enum class HeadsetPage { BROWSER, KEYBOARD, SETTINGS, LENSES, EYES, PIC
 internal enum class HeadsetEvent {
     MOVIE, CLOSE, EXIT, BROWSER, SEARCH, YOUTUBE, BACK, UP, DOWN,
     SETTINGS, LENSES, EYES, PICTURE, CONTROLS, GRID,
-    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT
+    KEYSET, TYPE, DELETE, SPACE, SUBMIT, ADJUST, VOICE, BILIBILI, LIST, COMMENTS, ITEM, NEXT, RECENTER, WEB_CLICK
 }
 
 internal enum class HeadsetField(val title: String) {
@@ -50,17 +50,19 @@ internal object HeadsetPanels {
     )
 
     fun layout(page: HeadsetPage, keypad: Int = 0): HeadsetLayout = when (page) {
-        HeadsetPage.BROWSER -> HeadsetLayout(page, "WEB THEATER", 0f, -24f, 53f, 20f, listOf(
+        HeadsetPage.BROWSER -> HeadsetLayout(page, "VR BROWSER", 0f, -29f, 53f, 28f, listOf(
             HeadsetButton("Back", HeadsetEvent.BACK, -21f, -21f, 8f),
-            HeadsetButton("Scroll up", HeadsetEvent.UP, -12f, -21f, 9f),
-            HeadsetButton("Scroll down", HeadsetEvent.DOWN, -2f, -21f, 10f),
+            HeadsetButton("↑ Page", HeadsetEvent.UP, -12f, -21f, 9f),
+            HeadsetButton("↓ Page", HeadsetEvent.DOWN, -2f, -21f, 10f),
             HeadsetButton("Search", HeadsetEvent.SEARCH, 8f, -21f, 8f, primary = true),
             HeadsetButton("YouTube", HeadsetEvent.YOUTUBE, 19f, -21f, 11f),
             HeadsetButton("Bilibili", HeadsetEvent.BILIBILI, -21f, -28f, 8f),
             HeadsetButton("Lists", HeadsetEvent.LIST, -12f, -28f, 8f),
             HeadsetButton("Settings", HeadsetEvent.SETTINGS, -2f, -28f, 10f),
             HeadsetButton("Watch", HeadsetEvent.MOVIE, 9f, -28f, 10f, primary = true),
-            HeadsetButton("Exit VR", HeadsetEvent.EXIT, 21f, -28f, 9f)
+            HeadsetButton("Exit VR", HeadsetEvent.EXIT, 21f, -28f, 9f),
+            HeadsetButton("Recenter", HeadsetEvent.RECENTER, -9f, -35f, 12f),
+            HeadsetButton("Web click", HeadsetEvent.WEB_CLICK, 6f, -35f, 14f)
         ))
         HeadsetPage.KEYBOARD -> {
             val keys = keyboard[keypad.coerceIn(keyboard.indices)].flatMapIndexed { row, letters ->

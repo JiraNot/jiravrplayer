@@ -75,6 +75,8 @@ class MainActivity : Activity() {
     private var settingsView: ScrollView? = null
     private var startingPanel: HeadsetPage? = null
     private var headsetPage: HeadsetPage? = null
+    private var browserClicksArmed = false
+    private var recenterPending = false
     private var returnFromSettings: HeadsetPage? = null
     private var gridVisible = false
     private var headsetQuery = ""
@@ -284,7 +286,7 @@ class MainActivity : Activity() {
             }
             override fun onHideCustomView(){
                 hideCustom()
-                if (headsetPage == HeadsetPage.BROWSER) setBrowserGaze(true)
+                if (headsetPage == HeadsetPage.BROWSER) setBrowserGaze(browserClicksArmed)
             }
         }
     }
@@ -504,7 +506,7 @@ class MainActivity : Activity() {
             if (source==Source.WEB && customView==null) r.gazeUv(p) else null
         }
         layer.addView(overlay,fill())
-        layer.setOnClickListener{tracker.recenter();overlay?.reset()}
+        layer.setOnClickListener{scheduleRecenter()}
         val initialPanel = startingPanel ?: if (websiteStartCommand == null && settings.websiteGaze && source==Source.WEB && customView==null)
             HeadsetPage.BROWSER else null
         startingPanel = null
@@ -524,9 +526,15 @@ class MainActivity : Activity() {
         renderer?.showBrowserPage = browsing
         applyWebViewport()
         renderer?.steadyPicture = next != null && !browsing && projection == Projection.FLAT
-        overlay?.gazeEnabled = browser
+        overlay?.gazeEnabled = browser && browserClicksArmed
         if (browsing) overlay?.videoRegionUnavailable = false
-        val layout = next?.let { HeadsetPanels.layout(it, headsetKeyset) }
+        val layout = next?.let { HeadsetPanels.layout(it, headsetKeyset) }?.let { panel ->
+            if (!browser) panel else panel.copy(buttons = panel.buttons.map {
+                if (it.event == HeadsetEvent.WEB_CLICK) it.copy(
+                    text = if (browserClicksArmed) "Clicks on" else "Clicks off", primary = browserClicksArmed
+                ) else it
+            })
+        }
         val searchHint = (when {
             headsetSearchOnYouTube -> "Search YouTube"
             headsetSearchOnBilibili -> "Search Bilibili"
@@ -568,6 +576,12 @@ class MainActivity : Activity() {
             HeadsetEvent.YOUTUBE -> loadInHeadset("https://m.youtube.com/")
             HeadsetEvent.BILIBILI -> loadInHeadset("https://www.bilibili.tv/")
             HeadsetEvent.VOICE -> startVoiceSearch(true)
+            HeadsetEvent.RECENTER -> scheduleRecenter()
+            HeadsetEvent.WEB_CLICK -> {
+                browserClicksArmed = !browserClicksArmed
+                showHeadsetPanel(HeadsetPage.BROWSER)
+                overlay?.showMessage(if (browserClicksArmed) "Look at a link and hold" else "Website clicks off")
+            }
             HeadsetEvent.LIST, HeadsetEvent.COMMENTS -> {
                 if (headsetPage != HeadsetPage.COLLECTION) collectionReturn = headsetPage
                 loadCollection(button.event == HeadsetEvent.COMMENTS, 0)
@@ -758,6 +772,8 @@ class MainActivity : Activity() {
     private fun exitVr(){
         if(!vr)return;vr=false;generation++
         headsetPage = null
+        browserClicksArmed = false
+        recenterPending = false
         returnFromSettings = null
         gridVisible = false
         if(source==Source.VIDEO){player.clearVideoSurface();playerView.player=player}else releaseVirtual()
@@ -798,7 +814,7 @@ class MainActivity : Activity() {
         vrEvent("gaze selected ${action.label}")
         when (action) {
             GazeAction.EXIT -> exitVr()
-            GazeAction.RECENTER -> { tracker.recenter(); overlay?.reset(); overlay?.showMessage("Recentered") }
+            GazeAction.RECENTER -> scheduleRecenter()
             GazeAction.SETTINGS -> openLiveSettings()
             GazeAction.BROWSER -> showHeadsetPanel(HeadsetPage.BROWSER)
             GazeAction.COLLECTION -> { collectionReturn = null; loadCollection(false, 0) }
@@ -806,6 +822,28 @@ class MainActivity : Activity() {
             GazeAction.PLAY_PAUSE -> mediaCommand("Play/Pause")
             GazeAction.FORWARD -> mediaCommand("+10s")
         }
+    }
+
+    private fun scheduleRecenter() {
+        val hud = overlay ?: return
+        if (!vr || recenterPending) return
+        recenterPending = true
+        val token = generation
+        hud.blockInputFor(3200L)
+        hud.showMessage("Look straight ahead · 3")
+        for (seconds in 1..2) {
+            root.postDelayed({
+                if (generation == token && recenterPending) hud.showMessage("Look straight ahead · ${3-seconds}")
+            }, seconds * 1000L)
+        }
+        root.postDelayed({
+            if (generation != token || !recenterPending) return@postDelayed
+            tracker.recenter()
+            recenterPending = false
+            hud.reset()
+            hud.showMessage("Recentered")
+            vrEvent("recenter completed")
+        }, 3000L)
     }
     private fun setBrowserGaze(on: Boolean) {
         renderer?.showBrowserPage = on

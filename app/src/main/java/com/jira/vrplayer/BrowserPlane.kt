@@ -8,6 +8,18 @@ internal object BrowserPlane {
     const val WIDTH = 2.9f
     const val HALF_IPD = .032f
     const val VERTICAL_TAN = .64f
+    const val CONTROL_SPAN = 96f
+
+    fun fixedGaze(pose: Pose, eyeAspect: Float, sourceAspect: Float, zoom: Float, warp: Float): Pair<Float, Float>? {
+        val unit = minOf(eyeAspect, 1f) / CONTROL_SPAN
+        val x = 2f * pose.yaw * unit / eyeAspect
+        val y = 2f * pose.pitch * unit
+        val lens = 1f + warp * (x*x + y*y)
+        val width = WIDTH * zoom
+        val u = .5f + x * lens * eyeAspect * VERTICAL_TAN * DEPTH / width
+        val v = .5f - y * lens * VERTICAL_TAN * DEPTH / (width / sourceAspect)
+        return if (u in 0f..1f && v in 0f..1f) u to v else null
+    }
 
     /** Center ray intersects the finite world-space browser plane. */
     fun gaze(pose: Pose, sourceAspect: Float, zoom: Float): Pair<Float, Float>? {

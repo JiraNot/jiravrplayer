@@ -1,5 +1,9 @@
 # Jira VR Player validation
 
+## 0.1.7-alpha
+
+Built and installed on the S23 Ultra. Opened VR Browser, verified the compact dock and the default Clicks off state, and confirmed the three-second recenter command via a screen tap and logcat. Kotlin covers fixed-screen cursor mapping and off-screen rejection. The physical headset feel still needs wearer feedback.
+
 ## 0.1.6-alpha
 
 The same Bilibili.tv page that stopped after a short mobile preview played with the desktop layout on the S23 Ultra. Watch in VR showed the video in both eyes. At 18.49 seconds the WebView reported active playback, 456 decoded frames and decoded audio. Tested on this page only. Windows build, Kotlin tests, Android lint and 14 JavaScript tests passed.

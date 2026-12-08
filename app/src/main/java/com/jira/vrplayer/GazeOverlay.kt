@@ -51,6 +51,7 @@ internal class GazeOverlay(
     private var stableSince = 0L
     private var clicked = false
     private var browserNeedsMotion = true
+    private var blockedUntil = 0L
     var gazeEnabled = false
     var videoRegionUnavailable = false
     private var message = when {
@@ -65,6 +66,12 @@ internal class GazeOverlay(
         menu.reset(now)
         panelDwell.reset(null, now)
         clearBrowserDwell()
+        browserNeedsMotion = true
+    }
+
+    fun blockInputFor(durationMs: Long) {
+        reset()
+        blockedUntil = SystemClock.uptimeMillis() + durationMs
     }
 
     fun updateProfile(profile: VrProfile) {
@@ -107,16 +114,18 @@ internal class GazeOverlay(
     }
 
     private fun update(pose: Pose, now: Long) {
+        if (now < blockedUntil) return
         val currentPanel = panel
         if (currentPanel != null) {
             val target = currentPanel.buttons.firstOrNull { it.hit(pose) }
-            panelDwell.update(target, now, menu.dwellMs)?.let { selected ->
+            val hold = if (currentPanel.page == HeadsetPage.BROWSER) maxOf(1200, menu.dwellMs) else menu.dwellMs
+            panelDwell.update(target, now, hold)?.let { selected ->
                 panelEvent(selected, currentPanel)
             }
             if (currentPanel.page == HeadsetPage.BROWSER && !currentPanel.covers(pose)) {
                 updateBrowserGaze(pose, now)
             } else {
-                clearBrowserDwell()
+                rearmBrowserPage()
             }
             return
         }
@@ -160,12 +169,12 @@ internal class GazeOverlay(
             stableUv = next
             stableSince = now
             clicked = false
-        } else if (hypot(next.first - previous.first, next.second - previous.second) > .035f) {
+        } else if (hypot(next.first - previous.first, next.second - previous.second) > .012f) {
             stableUv = next
             stableSince = now
             clicked = false
             browserNeedsMotion = false
-        } else if (!browserNeedsMotion && !clicked && now - stableSince >= 1500L) {
+        } else if (!browserNeedsMotion && !clicked && now - stableSince >= 2100L) {
             clicked = true
             post { browserClick(next.first, next.second) }
         }
@@ -177,7 +186,7 @@ internal class GazeOverlay(
         val p = pose()
         update(p, now)
         val half = width / 2f
-        val unit = min(half, height.toFloat()) / 78f
+        val unit = min(half, height.toFloat()) / BrowserPlane.CONTROL_SPAN
         for (eye in 0..1) {
             val offset = alignment(eye)
             val viewportCenter = (eye + .5f) * half
@@ -192,15 +201,19 @@ internal class GazeOverlay(
             val anchor = menu.anchor
             val currentPanel = panel
             if (currentPanel != null) {
-                panelCanvas.draw(canvas, currentPanel, cx + panelShift - p.yaw*unit, cy + p.pitch*unit, unit,
-                    panelDwell.target, panelDwell.progress(now, menu.dwellMs), searchText, searchHint, settingValue)
+                val hold = if (usingBrowser) maxOf(1200, menu.dwellMs) else menu.dwellMs
+                panelCanvas.draw(canvas, currentPanel,
+                    cx + panelShift - if (usingBrowser) 0f else p.yaw*unit,
+                    cy + if (usingBrowser) 0f else p.pitch*unit, unit,
+                    panelDwell.target, panelDwell.progress(now, hold), searchText, searchHint, settingValue)
             } else if (anchor != null) {
                 val x = cx - GazeMenuState.angleDelta(p.yaw, anchor.yaw) * unit
                 val y = cy + (p.pitch - anchor.pitch) * unit
                 drawMenu(canvas, x, y, unit, now)
             }
             val shift = if (usingBrowser && currentPanel?.covers(p) != true) pageShift else panelShift
-            drawReticle(canvas, cx + shift, cy, unit, anchor != null, now)
+            drawReticle(canvas, cx + shift + if (usingBrowser) p.yaw*unit else 0f,
+                cy - if (usingBrowser) p.pitch*unit else 0f, unit, anchor != null, now)
             if (now < messageUntil) {
                 val messageY = if (currentPanel == null) height - 17f else 24f*unit/2f
                 drawStatus(canvas, message, viewportCenter, messageY, unit)
@@ -352,7 +365,7 @@ internal class GazeOverlay(
             val width = radius * 2f
             paint.color = AppColors.accent
             canvas.drawArc(x - width, y - width, x + width, y + width, -90f,
-                360f*((now - stableSince)/1500f).coerceIn(0f, 1f), false, paint)
+                360f*((now - stableSince)/2100f).coerceIn(0f, 1f), false, paint)
         }
     }
 

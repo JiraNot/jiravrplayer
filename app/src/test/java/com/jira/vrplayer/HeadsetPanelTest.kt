@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HeadsetPanelTest {
+    @Test fun fixedBrowserCursorMapsToThePictureAndRejectsOffscreenTargets() {
+        assertEquals(.5f to .5f, BrowserPlane.fixedGaze(Pose(), 1f, 16f/9f, 1f, .2f))
+        val right = requireNotNull(BrowserPlane.fixedGaze(Pose(20f, 0f), 1f, 16f/9f, 1f, 0f))
+        assertTrue(right.first > .5f)
+        assertEquals(.5f, right.second)
+        assertNull(BrowserPlane.fixedGaze(Pose(0f, -40f), 1f, 16f/9f, 1f, .2f))
+    }
+
     @Test fun browserPlaneGazeUsesItsEdgesAndStereoConvergence() {
         assertEquals(.5f to .5f, BrowserPlane.gaze(Pose(), 16f/9f, 1f))
         assertTrue(requireNotNull(BrowserPlane.gaze(Pose(17f, 7f), 16f/9f, 1f)).first > .5f)
